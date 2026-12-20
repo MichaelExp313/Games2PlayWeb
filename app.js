@@ -90,7 +90,7 @@ const Scores = {
 };
 
 const Platforms = {
-  newest: ['Nintendo Switch 2', 'PlayStation 5', 'Xbox Series X|S'],
+  newest: ['Nintendo Switch 2', 'PlayStation 5', 'Xbox Series X|S', 'PC'],
   sony: ['PlayStation 4', 'PlayStation 3', 'PlayStation 2', 'PlayStation', 'PS Vita', 'PSP'],
   nintendo: ['Nintendo Switch', 'Wii U', 'Wii', 'GameCube', 'Nintendo 64', 'Super Nintendo', 'NES', 'Nintendo 3DS', 'Nintendo DS',
     'Game Boy Advance', 'Game Boy Color', 'Game Boy'],
