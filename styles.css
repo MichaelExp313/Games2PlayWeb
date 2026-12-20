@@ -145,3 +145,6 @@ main { padding: 0 0 calc(110px + env(safe-area-inset-bottom)); max-width: 760px;
 .occ .w { flex: 1; min-width: 0; }
 .occ.marked .w { opacity: .45; }
 .occ .gone { color: var(--error); font-size: 12px; }
+#syncLine.ok { color: #2e7d32; font-weight: 600 }
+#syncLine.err { color: var(--error, #c62828); font-weight: 600 }
+@media (prefers-color-scheme: dark) { #syncLine.ok { color: #81c784 } }

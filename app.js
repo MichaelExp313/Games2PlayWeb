@@ -32,6 +32,9 @@ const P = {
   folder: 'M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z',
   save: 'M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z',
   upload: 'M9 16h6v-6h4l-7-7-7 7h4zm-4 2h14v2H5z',
+  cloudOk: 'M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM10 17l-3.5-3.5 1.41-1.41L10 14.17 15.18 9l1.41 1.41L10 17z',
+  cloudUp: 'M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM14 13v4h-4v-4H7l5-5 5 5h-3z',
+  cloudOff: 'M19.35 10.04C18.67 6.59 15.64 4 12 4c-1.48 0-2.85.43-4.01 1.17l1.46 1.46C10.21 6.23 11.08 6 12 6c3.04 0 5.5 2.46 5.5 5.5v.5H19c1.66 0 3 1.34 3 3 0 1.13-.64 2.11-1.56 2.62l1.45 1.45C23.16 18.16 24 16.68 24 15c0-2.64-2.05-4.78-4.65-4.96zM3 5.27l2.75 2.74C2.56 8.15 0 10.77 0 14c0 3.31 2.69 6 6 6h11.73l2 2L21 20.73 4.27 4 3 5.27zM7.73 10l8 8H6c-2.21 0-4-1.79-4-4s1.79-4 4-4h1.73z',
   paste: 'M19 2h-4.18C14.4.84 13.3 0 12 0c-1.3 0-2.4.84-2.82 2H5c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-7 0c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1zm7 18H5V4h2v3h10V4h2v16z',
   share: 'M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92-1.31-2.92-2.92-2.92z',
   check: 'M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z',
@@ -178,9 +181,10 @@ function load() {
   if (raw) try { data = decode(raw); } catch { ls.set(KEY + '-danado', raw); }
   try { settings = Object.assign(settings, JSON.parse(ls.get(SKEY) || '{}')); } catch { }
 }
-function save() { if (!ls.set(KEY, encode(data))) toast('No se pudo guardar: el almacenamiento está lleno o bloqueado'); }
+function save() { if (!ls.set(KEY, encode(data))) toast('No se pudo guardar: el almacenamiento está lleno o bloqueado'); self.G2PSync?.changed(); }
+self.G2PDecode = decode;
 function saveSettings() { ls.set(SKEY, JSON.stringify(settings)); }
-const nid = () => data.nextId++;
+const nid = () => G2PMerge.newId(data);   // ids que no chocan con los de otro dispositivo
 const cat = id => data.categories.find(c => c.id === id);
 function findGroup(gid) { for (const c of data.categories) for (const g of c.groups) if (g.id === gid) return { cat: c, group: g }; return null; }
 function findGame(id) { for (const c of data.categories) for (const g of c.groups) for (const j of g.games) if (j.id === id) return { cat: c, group: g, game: j }; return null; }
@@ -192,9 +196,13 @@ const newGame = (t, h = '', o = {}) => ({ id: nid(), title: t.trim(), hours: Hou
   user: o.user ?? null, steam: o.steam ?? null, platform: (o.platform || '').trim() });
 
 /** Cambio con opción de deshacer. */
+let syncGen = 0;   // sube cada vez que llegan cambios de otro dispositivo
 function change(msg, fn) {
-  const snap = encode(data); fn(); save(); render();
-  if (msg) toast(msg, () => { data = decode(snap); save(); render(); });
+  const snap = encode(data), gen = syncGen; fn(); save(); render();
+  if (msg) toast(msg, () => {
+    if (gen !== syncGen) return toast('No se puede deshacer: acaban de llegar cambios de otro dispositivo');
+    data = decode(snap); save(); render();
+  });
 }
 function commit() { save(); render(); }
 
@@ -295,6 +303,38 @@ function installHint() {
     <button class="ib" data-a="hideHint" aria-label="Ocultar">${ic('close')}</button></div>`;
 }
 
+function cloudButton() {
+  const s = self.G2PSync?.state(); if (!s || !s.connected) return '';
+  const [i, l] = s.busy || s.pending ? ['cloudUp', 'Sincronizando'] : s.error ? ['cloudOff', 'Sin sincronizar'] : ['cloudOk', 'Sincronizado'];
+  return `<button class="ib cloud" data-a="driveDlg" aria-label="${l}" title="${l}">${ic(i)}</button>`;
+}
+const when = t => t ? new Date(t).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+function syncText(s) {
+  if (s.busy) return 'Sincronizando…';
+  if (s.error) return s.error;
+  if (s.pending) return 'Cambios pendientes de subir';
+  return s.lastOk ? 'Sincronizado · ' + when(s.lastOk) : 'Aún no se ha sincronizado';
+}
+function driveDialog() {
+  const s = G2PSync.state();
+  const body = s.connected
+    ? `<p><b>${esc(s.email || 'Cuenta de Google conectada')}</b></p><p id="syncLine" class="${s.error ? 'err' : 'ok'}">${esc(syncText(s))}</p>
+       <p class="small">Cada cambio se sube a tu Drive en un par de segundos y lo de la app del móvil llega aquí en unos 10.
+       Si cambias lo mismo en los dos a la vez, se combinan sin perder nada.</p>`
+    : `<p>Sincroniza estas listas con la app del móvil a través de tu Google Drive (carpeta «Games2Play»).</p>
+       <p class="small">La primera vez te pedirá el archivo .json del «cliente de escritorio» de Google Cloud y entrar con tu cuenta en el navegador.</p>`;
+  dialog('Google Drive', body, s.connected
+    ? [{ label: 'Desconectar', cls: 'danger', fn: () => { confirmDlg('¿Desconectar Google Drive?', 'Las listas se quedan en este PC, pero dejarán de sincronizarse.', 'Desconectar', async () => { await G2PSync.disconnect(); render(); toast('Cuenta desconectada'); }); return false; } },
+       ...(s.reconnect ? [{ label: 'Volver a conectar', fn: () => connectDrive() }] : []),
+       { label: 'Sincronizar ahora', cls: 'fill', fn: async () => { await G2PSync.now(); const x = G2PSync.state(); toast(x.error || 'Sincronizado'); } }]
+    : [{ label: 'Cancelar' }, { label: 'Conectar Google Drive', cls: 'fill', fn: () => connectDrive() }]);
+}
+async function connectDrive() {
+  toast('Sigue los pasos en la ventana de Google…');
+  const ok = await G2PSync.connect(); render();
+  toast(ok ? (G2PSync.state().error || 'Conectado y sincronizado') : (G2PSync.state().error || 'No se conectó la cuenta'));
+}
+
 function renderHome() {
   const tc = trashCount();
   if (st.search != null) {
@@ -314,6 +354,7 @@ function renderHome() {
   return `<div class="top"><div class="title"><h1>Games2Play</h1></div>
     <button class="ib" data-a="openSearch" aria-label="Buscar">${ic('search')}</button>
     <button class="ib" data-a="openTrash" aria-label="Papelera">${ic('trash')}${tc ? `<span class="badge">${tc > 99 ? '99+' : tc}</span>` : ''}</button>
+    ${cloudButton()}
     <button class="ib" data-a="theme" aria-label="Cambiar tema">${ic(themeIcon())}</button>
     <button class="ib" data-a="homeMenu" aria-label="Más opciones">${ic('more')}</button></div>
     <main>${installHint()}${data.categories.length ? `<div class="cards">${cards}</div>` :
@@ -632,7 +673,7 @@ $('#fileInput').addEventListener('change', async e => {
 // ---------------------------------------------------------------- Acciones
 const A = {
   home() { st.screen = 'home'; st.quick = null; render(); scrollTo(0, 0); },
-  openCat(id) { st.screen = 'cat'; st.catId = id; st.quick = null; render(); scrollTo(0, 0); },
+  openCat(id) { st.screen = 'cat'; st.catId = +id; st.quick = null; render(); scrollTo(0, 0); },
   openSearch() { st.search = ''; $('#app').innerHTML = ''; render(); },
   closeSearch() { st.search = null; $('#app').innerHTML = ''; render(); },
   openTrash() { st.screen = 'trash'; st.search = null; render(); scrollTo(0, 0); },
@@ -640,8 +681,10 @@ const A = {
   theme() { settings.theme = (settings.theme + 1) % 3; saveSettings(); render(); toast('Tema ' + ['automático', 'claro', 'oscuro'][settings.theme]); },
   newCat() { ask('Nueva categoría', 'Nombre (p. ej. Juegos por salir)', '', 'Crear', v => { const id = nid(); data.categories.push({ id, name: v, sort: 0, groups: [] }); A.openCat(id); save(); }); },
   paste(id) { importDialog(+id || null); },
+  driveDlg() { driveDialog(); },
   homeMenu() {
     sheet([
+      ...(self.G2PSync?.state().available ? [{ label: 'Google Drive (sincronizar con el móvil)', icon: 'cloudOk', fn: () => driveDialog() }] : []),
       { label: 'Pegar una nota', icon: 'paste', fn: () => importDialog(null) },
       { label: 'Buscar repetidos', icon: 'copy', fn: () => { st.screen = 'dups'; st.dupRemove = new Set(); render(); } },
       { label: 'Exportar copia de seguridad', icon: 'save', fn: () => shareOrDownload(`Games2Play-copia-${today()}.json`, encode(data), 'application/json') },
@@ -776,5 +819,16 @@ addEventListener('popstate', () => { if ($('#overlay').className) closeOverlay()
 // ---------------------------------------------------------------- Arranque
 load();
 render();
+self.G2PSync?.init({
+  getData: () => data,
+  setData: d => { data = d; syncGen++; ls.set(KEY, encode(data)); $('#toast').classList.remove('show'); render(); },
+  // No se cambia la pantalla mientras hay una ventana abierta o se está escribiendo
+  canApply: () => !$('#overlay').className && !(document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)),
+  onState: s => {
+    const b = document.querySelector('.cloud'), html = cloudButton();
+    if (b) b.outerHTML = html || ''; else if (html && st.screen === 'home' && st.search == null) render();
+    const l = $('#syncLine'); if (l) { l.textContent = syncText(s); l.className = s.error ? 'err' : 'ok'; }
+  },
+});
 navigator.storage?.persist?.().catch(() => { });
-if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => { });
+if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !self.chrome?.webview) navigator.serviceWorker.register('sw.js').catch(() => { });
