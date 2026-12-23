@@ -1,6 +1,6 @@
 // Games2Play: funciona sin conexión guardando los archivos de la app.
 // Al publicar cambios, sube el número de VERSION para que los móviles se actualicen.
-const VERSION = 'g2p-v11';
+const VERSION = 'g2p-v12';
 const FILES = ['./', './index.html', './styles.css', './app.js', './sync-core.js', './sync.js', './trailer.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png'];
 

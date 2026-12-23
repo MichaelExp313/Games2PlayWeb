@@ -33,6 +33,7 @@ const P = {
   save: 'M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z',
   upload: 'M9 16h6v-6h4l-7-7-7 7h4zm-4 2h14v2H5z',
   open: 'M19 19H5V5h7V3H5a2 2 0 00-2 2v14a2 2 0 002 2h14c1.1 0 2-.9 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z',
+  palette: 'M12 3a9 9 0 000 18c.83 0 1.5-.67 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c2.76 0 5-2.24 5-5 0-4.42-4.03-8-9-8zm-5.5 9c-.83 0-1.5-.67-1.5-1.5S5.67 9 6.5 9 8 9.67 8 10.5 7.33 12 6.5 12zm3-4C8.67 8 8 7.33 8 6.5S8.67 5 9.5 5s1.5.67 1.5 1.5S10.33 8 9.5 8zm5 0c-.83 0-1.5-.67-1.5-1.5S13.67 5 14.5 5s1.5.67 1.5 1.5S15.33 8 14.5 8zm3 4c-.83 0-1.5-.67-1.5-1.5S16.67 9 17.5 9s1.5.67 1.5 1.5-.67 1.5-1.5 1.5z',
   play: 'M21.58 7.19c-.23-.86-.91-1.54-1.77-1.77C18.25 5 12 5 12 5s-6.25 0-7.81.42c-.86.23-1.54.91-1.77 1.77C2 8.75 2 12 2 12s0 3.25.42 4.81c.23.86.91 1.54 1.77 1.77C5.75 19 12 19 12 19s6.25 0 7.81-.42c.86-.23 1.54-.91 1.77-1.77C22 15.25 22 12 22 12s0-3.25-.42-4.81zM10 15V9l5.2 3-5.2 3z',
   grid: 'M3 3v8h8V3H3zm6 6H5V5h4v4zm-6 4v8h8v-8H3zm6 6H5v-4h4v4zm4-16v8h8V3h-8zm6 6h-4V5h4v4zm-6 4v8h8v-8h-8zm6 6h-4v-4h4v4z',
   list: 'M3 14h4v-4H3v4zm0 5h4v-4H3v4zM3 9h4V5H3v4zm5 5h13v-4H8v4zm0 5h13v-4H8v4zM8 5v4h13V5H8z',
@@ -175,7 +176,7 @@ function decode(text) {
   const cats = root.categories.map(c => ({ id: fix(c.id), name: String(c.name || 'Sin nombre'), sort: Number(c.sort) || 0,
     groups: (c.groups || []).map(g => ({ id: fix(g.id), name: String(g.name || 'Grupo'), expanded: g.expanded !== false,
       games: (g.games || []).map(j => ({ id: fix(j.id), title: String(j.title || ''), hours: String(j.hours || ''), done: !!j.done,
-        meta: j.meta ?? null, user: j.user ?? null, steam: j.steam ?? null, platform: String(j.platform || ''), cover: String(j.cover || ''), link: String(j.link || '') })) })) }));
+        meta: j.meta ?? null, user: j.user ?? null, steam: j.steam ?? null, platform: String(j.platform || ''), cover: String(j.cover || ''), link: String(j.link || ''), color: String(j.color || '') })) })) }));
   next = Math.max(next, Number(root.nextId) || 1);
   const assign = o => { if (!o.id) o.id = next++; };
   cats.forEach(c => { assign(c); c.groups.forEach(g => { assign(g); g.games.forEach(assign); }); });
@@ -292,8 +293,16 @@ function scoreTags(j) {
   return h ? `<span class="tags">${h}</span>` : '';
 }
 
+// Colores de las filas: los mismos que la app Android y Mis Notas (paleta de Google Keep); los tonos están en styles.css
+const ROW_COLORS = [['rojo', 'Rojo'], ['naranja', 'Naranja'], ['amarillo', 'Amarillo'], ['verde', 'Verde'], ['menta', 'Menta'], ['azul', 'Azul'],
+  ['azuloscuro', 'Azul oscuro'], ['morado', 'Morado'], ['rosa', 'Rosa'], ['marron', 'Marrón'], ['gris', 'Gris']];
+const colorCls = c => (c && ROW_COLORS.some(([k]) => k === c) ? ` rc rc-${c}` : '');
+function colorPicker(sel) {
+  return `<div class="cpick" id="gColors">${[['', 'Sin color'], ...ROW_COLORS].map(([k, l]) =>
+    `<button type="button" class="cdot${k ? ' rc-' + k : ' none'}${k === sel ? ' on' : ''}" data-c="${k}" title="${l}" aria-label="Color ${l}"></button>`).join('')}</div>`;
+}
 function gameRow(j, sub = '', gid = '') {
-  return `<div class="row" data-row="${j.id}" ${gid ? `data-gid="${gid}"` : ''}>
+  return `<div class="row${colorCls(j.color)}" data-row="${j.id}" ${gid ? `data-gid="${gid}"` : ''}>
     <button class="tick" data-a="tick" data-id="${j.id}" aria-label="${j.done ? 'Recuperar' : 'Tachar'} ${esc(j.title)}">${ic(j.done ? 'done' : 'circle')}</button>
     <div class="t ${j.done ? 'done-t' : ''}" data-a="edit" data-id="${j.id}">${esc(j.title)}${sub ? `<small>${esc(sub)}</small>` : ''}</div>
     ${scoreTags(j)}</div>`;
@@ -412,7 +421,7 @@ function coverImg(j) {
     (j.cover ? `<img src="${esc(j.cover)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : '');
 }
 function coverCell(j, gid) {
-  return `<div class="cell" data-row="${j.id}" data-gid="${gid}">
+  return `<div class="cell${colorCls(j.color)}" data-row="${j.id}" data-gid="${gid}">
     <div class="cv" data-a="edit" data-id="${j.id}" aria-label="Carátula ${esc(j.title)}">${coverImg(j)}
       <button class="ctick" data-a="tick" data-id="${j.id}" aria-label="Tachar ${esc(j.title)}">${ic('circle')}</button>
       ${j.platform ? `<span class="cplat">${esc(Platforms.short(j.platform))}</span>` : ''}</div>
@@ -638,6 +647,7 @@ function gameDialog(c, game, gid) {
     ${j.cover ? `<div class="cvrow" id="gCover"><div class="cv mini">${coverImg(j)}</div><span>Carátula de HowLongToBeat</span>
       <button class="btn" type="button" id="gCoverDel">Quitar</button></div>` : ''}
     ${platformField(j.platform || '')}
+    <div class="lbl">Color de la fila</div>${colorPicker(j.color || '')}
     ${c.groups.length > 1 ? `<div class="small" style="margin-top:8px">Grupo</div><div class="chips" id="gGroups">${c.groups.map(g =>
       `<button class="chip ${g.id === gid ? 'on' : ''}" data-g="${g.id}">${esc(g.name)}</button>`).join('')}</div>` : ''}`,
     [...(isNew ? [] : [
@@ -670,6 +680,7 @@ function gameDialog(c, game, gid) {
       } else {
         Object.assign(j, { title: t, hours: Hours.normalize(h), meta, user, steam, platform });
         if (d.querySelector('#gCover')?.dataset.del) j.cover = '';
+        j.color = d.querySelector('#gColors .cdot.on')?.dataset.c || '';
         if (target !== gid) { group.games = group.games.filter(x => x.id !== j.id); findGroup(target).group.games.push(j); }
       }
       commit();
@@ -694,6 +705,8 @@ function gameDialog(c, game, gid) {
         if (!v) toast('No he podido elegir uno: te abro la búsqueda');
         window.open(v ? T.watchUrl(v.id) : search, '_blank');
       });
+      d.querySelectorAll('#gColors .cdot').forEach(b => b.onclick = () => {
+        d.querySelectorAll('#gColors .cdot').forEach(x => x.classList.remove('on')); b.classList.add('on'); });
       const del = d.querySelector('#gCoverDel');
       if (del) del.onclick = () => { const r = d.querySelector('#gCover'); r.dataset.del = '1'; r.style.display = 'none'; };
       d.querySelectorAll('#gGroups .chip').forEach(ch => ch.onclick = () => { d.querySelectorAll('#gGroups .chip').forEach(x => x.classList.remove('on')); ch.classList.add('on'); });
@@ -859,6 +872,14 @@ const A = {
       ...(data.categories.length > 1 ? [{ label: 'Mover a otra categoría', icon: 'folder', fn: () => sheet([{ header: `Mover «${g.name}» a…` },
         ...data.categories.filter(x => x !== c).map(x => ({ label: x.name, icon: 'folder', fn: () => change(`«${g.name}» movido a «${x.name}»`, () => {
           c.groups = c.groups.filter(y => y !== g); x.groups.push(g); }) }))]) }] : []),
+      ...(g.games.length ? [{ label: 'Color de todo el grupo', icon: 'palette', fn: () => {
+        const cur = [...new Set(g.games.map(x => x.color || ''))];
+        dialog(`Color de «${g.name}»`, `<p class="small">Se pinta la fila de todos sus juegos (luego puedes cambiar el de uno solo desde su ficha).</p>${colorPicker(cur.length === 1 ? cur[0] : '-')}`,
+          [{ label: 'Cancelar' }], dd => dd.querySelectorAll('.cdot').forEach(b => b.onclick = () => {
+            const c = b.dataset.c; change(c ? `«${g.name}» pintado` : `Quitado el color de «${g.name}»`, () => g.games.forEach(x => { x.color = c; }));
+            closeOverlay();
+          }));
+      } }] : []),
       ...(g.games.length ? [{ label: 'Plataforma de todo el grupo', icon: 'pad', fn: () => {
         const common = [...new Set(g.games.map(j => j.platform || ''))].length === 1 ? g.games[0].platform || '' : '';
         dialog(`Plataforma de «${g.name}»`, `<p class="small">Se cambiará la plataforma de los ${plural(g.games.length, 'juego', 'juegos')} del grupo, también los que están en la papelera.</p>${platformField(common, 'gp')}`,

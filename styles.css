@@ -170,3 +170,23 @@ main { padding: 0 0 calc(110px + env(safe-area-inset-bottom)); max-width: 760px;
 label.check { display: flex; align-items: center; gap: 8px; margin: 10px 0 4px; font-size: 14px; }
 .hltbbtn { border: 1px solid var(--outline); display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin-top: 8px; text-decoration: none; box-sizing: border-box; }
 .hltbbtn svg { width: 18px; height: 18px; fill: currentColor; }
+
+/* Colores de las filas (mismos que la app Android y Mis Notas) */
+.rc-rojo { --rc: #FAAFA8 } .dark .rc-rojo { --rc: #77172E }
+.rc-naranja { --rc: #F39F76 } .dark .rc-naranja { --rc: #692B17 }
+.rc-amarillo { --rc: #FFF8B8 } .dark .rc-amarillo { --rc: #7C4A03 }
+.rc-verde { --rc: #E2F6D3 } .dark .rc-verde { --rc: #264D3B }
+.rc-menta { --rc: #B4DDD3 } .dark .rc-menta { --rc: #0C625D }
+.rc-azul { --rc: #D4E4ED } .dark .rc-azul { --rc: #256377 }
+.rc-azuloscuro { --rc: #AECCDC } .dark .rc-azuloscuro { --rc: #284255 }
+.rc-morado { --rc: #D3BFDB } .dark .rc-morado { --rc: #472E5B }
+.rc-rosa { --rc: #F6E2DD } .dark .rc-rosa { --rc: #6C394F }
+.rc-marron { --rc: #E9E3D4 } .dark .rc-marron { --rc: #4B443A }
+.rc-gris { --rc: #EFEFF1 } .dark .rc-gris { --rc: #232427 }
+.row.rc { background: var(--rc); border-radius: 10px; margin: 1px 6px; }
+.cell.rc { background: var(--rc); border-radius: 10px; padding: 3px; }
+.cpick { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 2px; }
+.cdot { width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--outline); background: var(--rc, var(--surface)); cursor: pointer; padding: 0; }
+.cdot.none { background: var(--surface) linear-gradient(135deg, transparent 46%, var(--outline) 46%, var(--outline) 54%, transparent 54%); }
+.cdot.on { outline: 2px solid var(--primary); outline-offset: 2px; }
+.lbl { font-size: 12px; color: var(--on-surface-v, #666); margin-top: 12px; }
