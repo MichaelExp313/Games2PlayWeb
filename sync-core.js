@@ -11,7 +11,7 @@
    «expanded» (grupo abierto/cerrado) es de cada dispositivo y no se sincroniza. */
 (function (root) {
   'use strict';
-  const GAME_F = ['title', 'hours', 'done', 'meta', 'user', 'steam', 'platform', 'cover'];
+  const GAME_F = ['title', 'hours', 'done', 'meta', 'user', 'steam', 'platform', 'cover', 'link'];
 
   function simplify(s) {
     return String(s || '').normalize('NFD').replace(/\p{Mn}+/gu, '').toLowerCase().trim();
@@ -27,7 +27,7 @@
         groups.set(g.id, { name: g.name, expanded: g.expanded !== false, parent: c.id }); groupOrder.get(c.id).push(g.id); gameOrder.set(g.id, []);
         g.games.forEach(j => {
           const o = { parent: g.id }; GAME_F.forEach(f => { o[f] = norm(j[f]); });
-          o.hours = o.hours || ''; o.platform = o.platform || ''; o.cover = o.cover || ''; o.done = !!o.done; o.title = o.title || '';
+          o.hours = o.hours || ''; o.platform = o.platform || ''; o.cover = o.cover || ''; o.link = o.link || ''; o.done = !!o.done; o.title = o.title || '';
           games.set(j.id, o); gameOrder.get(g.id).push(j.id);
         });
       });
@@ -143,7 +143,7 @@
   function fingerprint(d) {
     if (!d) return '';
     return JSON.stringify(d.categories.map(c => [c.id, c.name, Number(c.sort) || 0, c.groups.map(g => [g.id, g.name,
-      g.games.map(j => [j.id, j.title || '', j.hours || '', !!j.done, norm(j.meta), norm(j.user), norm(j.steam), j.platform || '', j.cover || ''])])]));
+      g.games.map(j => [j.id, j.title || '', j.hours || '', !!j.done, norm(j.meta), norm(j.user), norm(j.steam), j.platform || '', j.cover || '', j.link || ''])])]));
   }
 
   /** Id que no choca con los de otro dispositivo: milisegundos·100 + azar. */

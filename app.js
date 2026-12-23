@@ -32,6 +32,10 @@ const P = {
   folder: 'M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z',
   save: 'M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z',
   upload: 'M9 16h6v-6h4l-7-7-7 7h4zm-4 2h14v2H5z',
+  open: 'M19 19H5V5h7V3H5a2 2 0 00-2 2v14a2 2 0 002 2h14c1.1 0 2-.9 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z',
+  grid: 'M3 3v8h8V3H3zm6 6H5V5h4v4zm-6 4v8h8v-8H3zm6 6H5v-4h4v4zm4-16v8h8V3h-8zm6 6h-4V5h4v4zm-6 4v8h8v-8h-8zm6 6h-4v-4h4v4z',
+  list: 'M3 14h4v-4H3v4zm0 5h4v-4H3v4zM3 9h4V5H3v4zm5 5h13v-4H8v4zm0 5h13v-4H8v4zM8 5v4h13V5H8z',
+  pad: 'M21.58 16.09l-1.09-7.66C20.21 6.46 18.52 5 16.53 5H7.47C5.48 5 3.79 6.46 3.51 8.43l-1.09 7.66C2.2 17.63 3.39 19 4.94 19c.68 0 1.32-.27 1.8-.75L9 16h6l2.25 2.25c.48.48 1.13.75 1.8.75 1.56 0 2.75-1.37 2.53-2.91zM11 11H9v2H8v-2H6v-1h2V8h1v2h2v1zm4-1c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1zm2 3c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1z',
   cloudOk: 'M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM10 17l-3.5-3.5 1.41-1.41L10 14.17 15.18 9l1.41 1.41L10 17z',
   cloudUp: 'M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM14 13v4h-4v-4H7l5-5 5 5h-3z',
   cloudOff: 'M19.35 10.04C18.67 6.59 15.64 4 12 4c-1.48 0-2.85.43-4.01 1.17l1.46 1.46C10.21 6.23 11.08 6 12 6c3.04 0 5.5 2.46 5.5 5.5v.5H19c1.66 0 3 1.34 3 3 0 1.13-.64 2.11-1.56 2.62l1.45 1.45C23.16 18.16 24 16.68 24 15c0-2.64-2.05-4.78-4.65-4.96zM3 5.27l2.75 2.74C2.56 8.15 0 10.77 0 14c0 3.31 2.69 6 6 6h11.73l2 2L21 20.73 4.27 4 3 5.27zM7.73 10l8 8H6c-2.21 0-4-1.79-4-4s1.79-4 4-4h1.73z',
@@ -170,7 +174,7 @@ function decode(text) {
   const cats = root.categories.map(c => ({ id: fix(c.id), name: String(c.name || 'Sin nombre'), sort: Number(c.sort) || 0,
     groups: (c.groups || []).map(g => ({ id: fix(g.id), name: String(g.name || 'Grupo'), expanded: g.expanded !== false,
       games: (g.games || []).map(j => ({ id: fix(j.id), title: String(j.title || ''), hours: String(j.hours || ''), done: !!j.done,
-        meta: j.meta ?? null, user: j.user ?? null, steam: j.steam ?? null, platform: String(j.platform || ''), cover: String(j.cover || '') })) })) }));
+        meta: j.meta ?? null, user: j.user ?? null, steam: j.steam ?? null, platform: String(j.platform || ''), cover: String(j.cover || ''), link: String(j.link || '') })) })) }));
   next = Math.max(next, Number(root.nextId) || 1);
   const assign = o => { if (!o.id) o.id = next++; };
   cats.forEach(c => { assign(c); c.groups.forEach(g => { assign(g); g.games.forEach(assign); }); });
@@ -389,7 +393,30 @@ function groupHeader(c, g) {
     ${h ? `<span class="hrs">${h}</span>` : ''}<span class="pill">${pend}</span></div>
     <button class="ib" data-a="groupMenu" data-id="${g.id}" aria-label="Opciones del grupo ${esc(g.name)}">${ic('more')}</button></div>`;
 }
-function groupGames(c, g) { return g.expanded ? visible(c, g).map(j => gameRow(j, '', g.id)).join('') : ''; }
+function groupGames(c, g) {
+  if (!g.expanded) return '';
+  if (settings.covers) return `<div class="grid">${visible(c, g).map(j => coverCell(j, g.id)).join('')}</div>`;
+  return visible(c, g).map(j => gameRow(j, '', g.id)).join('');
+}
+
+/** Color de fondo de un juego sin carátula: el mismo que en la app del móvil. */
+function coverHue(t) {
+  let h = 0; const s = String(t).toLowerCase();
+  for (let i = 0; i < s.length; i++) h = (Math.imul(31, h) + s.charCodeAt(i)) | 0;
+  return (h & 0x7fffffff) % 360;
+}
+function coverImg(j) {
+  const hue = coverHue(j.title);
+  return `<div class="cvbg" style="background:linear-gradient(hsl(${hue} 45% 42%),hsl(${(hue + 40) % 360} 55% 24%))">${ic('pad')}<span>${esc(j.title)}</span></div>` +
+    (j.cover ? `<img src="${esc(j.cover)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : '');
+}
+function coverCell(j, gid) {
+  return `<div class="cell" data-row="${j.id}" data-gid="${gid}">
+    <div class="cv" data-a="edit" data-id="${j.id}" aria-label="Carátula ${esc(j.title)}">${coverImg(j)}
+      <button class="ctick" data-a="tick" data-id="${j.id}" aria-label="Tachar ${esc(j.title)}">${ic('circle')}</button>
+      ${j.platform ? `<span class="cplat">${esc(Platforms.short(j.platform))}</span>` : ''}</div>
+    <div class="ct" data-a="edit" data-id="${j.id}">${esc(j.title)}</div>${scoreTags({ ...j, platform: '' })}</div>`;
+}
 function adder(g) {
   if (!g.expanded) return '';
   return st.quick === g.id
@@ -397,6 +424,41 @@ function adder(g) {
        <button class="ib" data-a="quickAdd" data-id="${g.id}" aria-label="Añadir">${ic('check')}</button>
        <button class="ib" data-a="quickClose" aria-label="Cerrar">${ic('close')}</button></div>`
     : `<div class="addrow" data-a="quickOpen" data-id="${g.id}" data-gid="${g.id}">${ic('add')}Añadir juego</div>`;
+}
+
+/** Lista para copiar (igual que en el móvil): nombre del grupo y sus juegos con guion. Se puede volver a pegar. */
+function listText(groups, withHours, withDone, names = true) {
+  return groups.map(g => {
+    const gs = g.games.filter(j => withDone || !j.done);
+    if (!gs.length) return '';
+    return (names ? g.name + '\n' : '') + gs.map(j => '- ' + (j.done ? '✓ ' : '') + j.title + (withHours && j.hours ? ` ${j.hours}h` : '')).join('\n');
+  }).filter(Boolean).join('\n\n');
+}
+function listTextAll(withHours, withDone) {
+  return data.categories.map(c => [c, listText(c.groups, withHours, withDone)]).filter(([, t]) => t)
+    .map(([c, t]) => `==== ${c.name.toUpperCase()} ====\n\n${t}`).join('\n\n');
+}
+function copyListDialog(title, groups, names = true) {
+  const opts = { hours: false, done: false };
+  const text = () => groups ? listText(groups, opts.hours, opts.done, names) : listTextAll(opts.hours, opts.done);
+  const count = t => t.split('\n').filter(l => l.startsWith('- ')).length;
+  dialog(title, `<div class="chips"><button class="chip on" data-h="0">Solo nombres</button><button class="chip" data-h="1">Con horas</button></div>
+    <label class="check"><input type="checkbox" id="cDone"> Incluir los de la papelera (con ✓)</label>
+    <div class="small" id="cCount"></div><pre class="listprev" id="cPrev"></pre>`,
+    [{ label: 'Cancelar' }, { label: 'Copiar', cls: 'fill', fn: async () => {
+      const t = text();
+      try { await navigator.clipboard.writeText(t); }
+      catch { const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
+      toast(`Copiada la lista: ${plural(count(t), 'juego', 'juegos')}`);
+    } }],
+    d => {
+      const upd = () => { const t = text(); d.querySelector('#cPrev').textContent = t || '—';
+        d.querySelector('#cCount').textContent = count(t) ? `Así quedará (${plural(count(t), 'juego', 'juegos')}):` : 'No hay juegos que copiar'; };
+      d.querySelectorAll('.chip[data-h]').forEach(ch => ch.onclick = () => {
+        d.querySelectorAll('.chip[data-h]').forEach(x => x.classList.remove('on')); ch.classList.add('on'); opts.hours = ch.dataset.h === '1'; upd(); });
+      d.querySelector('#cDone').onchange = e => { opts.done = e.target.checked; upd(); };
+      upd();
+    });
 }
 
 function renderCat(c) {
@@ -410,6 +472,7 @@ function renderCat(c) {
     <div class="title"><h1>${esc(c.name)}</h1><div class="sub" id="catsub">${plural(gs.length - done, 'pendiente', 'pendientes')}${h ? ' · ' + h : ''}</div></div>
     ${plats.length ? `<button class="ib ${f ? 'on' : ''}" data-a="filterMenu" aria-label="Filtrar por plataforma">${ic('filter')}</button>` : ''}
     <button class="ib ${c.sort ? 'on' : ''}" data-a="sortMenu" aria-label="Ordenar">${ic('sort')}</button>
+    <button class="ib" data-a="toggleView" aria-label="${settings.covers ? 'Ver en lista' : 'Ver carátulas'}" title="${settings.covers ? 'Ver en lista' : 'Ver carátulas'}">${ic(settings.covers ? 'list' : 'grid')}</button>
     ${c.groups.length ? `<button class="ib" data-a="allGroups" aria-label="${any ? 'Cerrar' : 'Abrir'} todos los grupos">${ic(any ? 'less' : 'moreU')}</button>` : ''}
     <button class="ib" data-a="catScreenMenu" aria-label="Más opciones">${ic('more')}</button></div>
     ${f ? `<div class="filterbar">${ic('filter')}<span style="flex:1">Solo ${esc(f)} · ${plural(gs.filter(j => !j.done && matches(c, j)).length, 'juego', 'juegos')}</span>
@@ -551,7 +614,8 @@ function currentGroup(c) {
 function gameDialog(c, game, gid) {
   const isNew = !game, j = game || {};
   const enc = encodeURIComponent;
-  const links = t => `<a href="https://howlongtobeat.com/?q=${enc(t)}" target="_blank" rel="noopener">${ic('timer')}HowLongToBeat</a>
+  // Si el juego ya tiene su ficha de HowLongToBeat (la guarda el móvil), se abre directamente para puntuarlo
+  const links = t => `<a href="${j.link && t === j.title ? esc(j.link) : `https://howlongtobeat.com/?q=${enc(t)}`}" target="_blank" rel="noopener">${ic('timer')}HowLongToBeat</a>
     <a href="https://www.metacritic.com/search/${enc(t)}/?category=13" target="_blank" rel="noopener">${ic('star')}Metacritic</a>
     <a href="https://store.steampowered.com/search/?term=${enc(t)}&category1=998" target="_blank" rel="noopener">${ic('thumb')}Steam</a>`;
   const group = findGroup(gid)?.group;
@@ -565,6 +629,10 @@ function gameDialog(c, game, gid) {
       <label class="field"><span>Usuarios</span><input id="gUser" inputmode="numeric" placeholder="0-100" value="${j.user != null ? Scores.fmtUser(j.user) : ''}"></label>
       <label class="field"><span>Steam %</span><input id="gSteam" inputmode="numeric" placeholder="0-100" value="${j.steam ?? ''}"></label></div>
     <div class="links" id="gLinks">${links(j.title || '')}</div>
+    ${isNew ? '' : `<a class="btn hltbbtn" id="gHltb" target="_blank" rel="noopener"
+      href="${j.link ? esc(j.link) : `https://howlongtobeat.com/?q=${encodeURIComponent(j.title)}`}">${ic('open')}Abrir en HowLongToBeat (puntuar)</a>`}
+    ${j.cover ? `<div class="cvrow" id="gCover"><div class="cv mini">${coverImg(j)}</div><span>Carátula de HowLongToBeat</span>
+      <button class="btn" type="button" id="gCoverDel">Quitar</button></div>` : ''}
     ${platformField(j.platform || '')}
     ${c.groups.length > 1 ? `<div class="small" style="margin-top:8px">Grupo</div><div class="chips" id="gGroups">${c.groups.map(g =>
       `<button class="chip ${g.id === gid ? 'on' : ''}" data-g="${g.id}">${esc(g.name)}</button>`).join('')}</div>` : ''}`,
@@ -597,12 +665,15 @@ function gameDialog(c, game, gid) {
         st.lastGroup[c.id] = target; findGroup(target).group.expanded = true;
       } else {
         Object.assign(j, { title: t, hours: Hours.normalize(h), meta, user, steam, platform });
+        if (d.querySelector('#gCover')?.dataset.del) j.cover = '';
         if (target !== gid) { group.games = group.games.filter(x => x.id !== j.id); findGroup(target).group.games.push(j); }
       }
       commit();
     } }],
     d => {
       wirePlatform(d);
+      const del = d.querySelector('#gCoverDel');
+      if (del) del.onclick = () => { const r = d.querySelector('#gCover'); r.dataset.del = '1'; r.style.display = 'none'; };
       d.querySelectorAll('#gGroups .chip').forEach(ch => ch.onclick = () => { d.querySelectorAll('#gGroups .chip').forEach(x => x.classList.remove('on')); ch.classList.add('on'); });
       const ti = d.querySelector('#gTitle');
       ti.addEventListener('input', () => {
@@ -678,6 +749,7 @@ const A = {
   closeSearch() { st.search = null; $('#app').innerHTML = ''; render(); },
   openTrash() { st.screen = 'trash'; st.search = null; render(); scrollTo(0, 0); },
   hideHint() { ls.set('g2p-hint', 'no'); render(); },
+  toggleView() { settings.covers = !settings.covers; saveSettings(); render(); },
   theme() { settings.theme = (settings.theme + 1) % 3; saveSettings(); render(); toast('Tema ' + ['automático', 'claro', 'oscuro'][settings.theme]); },
   newCat() { ask('Nueva categoría', 'Nombre (p. ej. Juegos por salir)', '', 'Crear', v => { const id = nid(); data.categories.push({ id, name: v, sort: 0, groups: [] }); A.openCat(id); save(); }); },
   paste(id) { importDialog(+id || null); },
@@ -687,6 +759,7 @@ const A = {
       ...(self.G2PSync?.state().available ? [{ label: 'Google Drive (sincronizar con el móvil)', icon: 'cloudOk', fn: () => driveDialog() }] : []),
       { label: 'Pegar una nota', icon: 'paste', fn: () => importDialog(null) },
       { label: 'Buscar repetidos', icon: 'copy', fn: () => { st.screen = 'dups'; st.dupRemove = new Set(); render(); } },
+      { label: 'Copiar todo como lista', icon: 'copy', fn: () => copyListDialog('Copiar todas las listas', null) },
       { label: 'Exportar copia de seguridad', icon: 'save', fn: () => shareOrDownload(`Games2Play-copia-${today()}.json`, encode(data), 'application/json') },
       { label: 'Restaurar copia de seguridad', icon: 'upload', fn: () => $('#fileInput').click() },
       { label: 'Guardar todo como texto', icon: 'text', fn: () => shareOrDownload(`Games2Play-${today()}.txt`,
@@ -708,6 +781,7 @@ const A = {
     sheet([
       { label: 'Nuevo grupo', icon: 'folder', fn: A.newGroup },
       { label: 'Pegar lista de juegos', icon: 'paste', fn: () => importDialog(c.id) },
+      { label: 'Copiar lista', icon: 'copy', fn: () => copyListDialog(`Copiar «${c.name}»`, c.groups) },
       { label: 'Compartir como texto', icon: 'share', fn: async () => {
         const text = NoteParser.exportCategory(c);
         if (navigator.share) { try { await navigator.share({ title: c.name, text }); } catch { } }
@@ -756,6 +830,7 @@ const A = {
   groupMenu(id) {
     const { cat: c, group: g } = findGroup(+id), i = c.groups.indexOf(g), done = g.games.filter(j => j.done).length;
     sheet([{ header: g.name },
+      ...(g.games.length ? [{ label: 'Copiar lista del grupo', icon: 'copy', fn: () => copyListDialog(`Copiar «${g.name}»`, [g], false) }] : []),
       { label: 'Cambiar nombre', icon: 'edit', fn: () => ask('Cambiar nombre del grupo', 'Nombre', g.name, 'Guardar', v => { g.name = v; commit(); }) },
       ...(i > 0 ? [{ label: 'Subir grupo', icon: 'up', fn: () => { move(c.groups, i, -1); commit(); } }] : []),
       ...(i < c.groups.length - 1 ? [{ label: 'Bajar grupo', icon: 'down', fn: () => { move(c.groups, i, 1); commit(); } }] : []),
