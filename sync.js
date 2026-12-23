@@ -34,8 +34,8 @@
   };
   const meta = () => { try { return JSON.parse(ls.get(MKEY) || '{}'); } catch { return {}; } };
   const setMeta = o => ls.set(MKEY, JSON.stringify(Object.assign(meta(), o)));
-  const base = () => { const t = ls.get(BKEY); if (!t) return null; try { return JSON.parse(t); } catch { return null; } };
-  const setBase = d => ls.set(BKEY, JSON.stringify(d));
+  const base = () => { const t = ls.get(BKEY); if (!t) return null; try { return self.G2PDecode(t); } catch { return null; } };
+  const setBase = d => ls.set(BKEY, encode(d));
   const emit = () => { try { hooks.onState({ ...st }); } catch { } };
   const isEmpty = d => !d || !d.categories.length;
   const clone = d => JSON.parse(JSON.stringify(d));
@@ -90,7 +90,7 @@
     setMeta({ fileId: f.files[0].id });
     return { id: f.files[0].id, version: Number(f.files[0].version) };
   }
-  const encode = d => JSON.stringify({ app: 'Games2Play', version: 1, nextId: d.nextId, categories: d.categories }, null, 1);
+  const encode = d => JSON.stringify({ app: 'Games2Play', version: 2, nextId: d.nextId, categories: d.categories, history: d.history || [] }, null, 1);
   async function upload(fid, id, d) {
     let o;
     if (id) o = await json('PATCH', `${UP}/${id}?uploadType=media&fields=id,version`, encode(d), 'application/json');
@@ -117,12 +117,13 @@
     if (!hooks.canApply()) { st.pending = true; return; }   // hay una ventana abierta: se aplica en la siguiente vuelta
     const r = await drive('GET', `${API}/${remote.id}?alt=media`);
     if (!r.ok) throw new Error('Drive respondió ' + r.status);
-    const rd = self.G2PDecode(await r.text());
+    const raw = await r.text(), old = M.isOld(JSON.parse(raw));
+    const rd = old ? M.repairOld(self.G2PDecode(raw), b) : self.G2PDecode(raw);
     let merged = !b && isEmpty(local) ? rd : !b ? M.mergeByName(local, rd) : M.merge3(b, local, rd);
     const now = hooks.getData();
     if (M.fingerprint(now) !== M.fingerprint(local) || JSON.stringify(now) !== JSON.stringify(local)) merged = M.merge3(local, clone(now), merged);
     if (M.fingerprint(merged) !== M.fingerprint(now)) hooks.setData(merged);
-    if (M.fingerprint(merged) !== M.fingerprint(rd)) await upload(fid, remote.id, merged);
+    if (old || M.fingerprint(merged) !== M.fingerprint(rd)) await upload(fid, remote.id, merged);
     else setMeta({ version: remote.version });
     setBase(merged);
   }

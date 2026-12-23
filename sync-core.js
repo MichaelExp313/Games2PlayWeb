@@ -11,7 +11,8 @@
    «expanded» (grupo abierto/cerrado) es de cada dispositivo y no se sincroniza. */
 (function (root) {
   'use strict';
-  const GAME_F = ['title', 'hours', 'done', 'meta', 'user', 'steam', 'platform', 'cover', 'link', 'color'];
+  const GAME_F = ['title', 'hours', 'done', 'meta', 'user', 'steam', 'platform', 'cover', 'link', 'color', 'note', 'release', 'owned'];
+  const HIST_F = ['title', 'date', 'score', 'comment', 'hours', 'platform', 'cover'];
 
   function simplify(s) {
     return String(s || '').normalize('NFD').replace(/\p{Mn}+/gu, '').toLowerCase().trim();
@@ -27,7 +28,7 @@
         groups.set(g.id, { name: g.name, expanded: g.expanded !== false, parent: c.id }); groupOrder.get(c.id).push(g.id); gameOrder.set(g.id, []);
         g.games.forEach(j => {
           const o = { parent: g.id }; GAME_F.forEach(f => { o[f] = norm(j[f]); });
-          o.hours = o.hours || ''; o.platform = o.platform || ''; o.cover = o.cover || ''; o.link = o.link || ''; o.color = o.color || ''; o.done = !!o.done; o.title = o.title || '';
+          o.hours = o.hours || ''; o.platform = o.platform || ''; o.cover = o.cover || ''; o.link = o.link || ''; ['color', 'note', 'release', 'owned'].forEach(f => { o[f] = o[f] || ''; }); o.done = !!o.done; o.title = o.title || '';
           games.set(j.id, o); gameOrder.get(g.id).push(j.id);
         });
       });
@@ -99,6 +100,10 @@
     groups.forEach((g, id) => { if (!cats.has(g.parent) && !rescue(cats, g.parent, L.cats, R.cats)) groups.delete(id); });
     groups.forEach(g => { if (g.expanded === undefined) g.expanded = true; });
 
+    // Historial de terminados: juego a juego, campo a campo
+    const H = d => new Map(((d && d.history) || []).map(h => { const o = {}; HIST_F.forEach(f => { o[f] = h[f] ?? (f === 'score' ? null : ''); }); return [h.id, o]; }));
+    const history = [...mergeLevel(H(base), H(local), H(remote), HIST_F, [], null)].map(([id, h]) => ({ id, ...h })).sort((a, b) => a.id - b.id);
+
     const catIds = mergeOrder(B.catOrder, L.catOrder, R.catOrder, id => cats.has(id));
     const categories = catIds.map(cid => {
       const c = cats.get(cid);
@@ -113,7 +118,7 @@
         }),
       };
     });
-    const out = { categories, nextId: next };
+    const out = { categories, nextId: next, history };
     out.nextId = Math.max(out.nextId, maxId(out) + 1);
     return out;
   }
@@ -135,6 +140,10 @@
         lg.games.forEach(j => { if (have.has(simplify(j.title))) return; have.add(simplify(j.title)); g.games.push({ ...j, id: id(j.id) }); });
       });
     });
+    const key = h => simplify(h.title) + (h.date || '');
+    const haveH = new Set((remote.history || []).map(key)), idsH = new Set((remote.history || []).map(h => h.id));
+    out.history = (out.history || []).concat((local.history || []).filter(h => !haveH.has(key(h)) && haveH.add(key(h)))
+      .map(h => { const nid = idsH.has(h.id) ? next++ : h.id; idsH.add(nid); return { ...h, id: nid }; })).sort((a, b) => a.id - b.id);
     out.nextId = Math.max(next, maxId(out) + 1);
     return out;
   }
@@ -143,7 +152,8 @@
   function fingerprint(d) {
     if (!d) return '';
     return JSON.stringify(d.categories.map(c => [c.id, c.name, Number(c.sort) || 0, c.groups.map(g => [g.id, g.name,
-      g.games.map(j => [j.id, j.title || '', j.hours || '', !!j.done, norm(j.meta), norm(j.user), norm(j.steam), j.platform || '', j.cover || '', j.link || '', j.color || ''])])]));
+      g.games.map(j => [j.id, j.title || '', j.hours || '', !!j.done, norm(j.meta), norm(j.user), norm(j.steam), j.platform || '', j.cover || '', j.link || '', j.color || '', j.note || '', j.release || '', j.owned || ''])])]))
+      + JSON.stringify([...(d.history || [])].sort((a, b) => a.id - b.id).map(h => [h.id, ...HIST_F.map(f => h[f] ?? (f === 'score' ? null : ''))]));
   }
 
   /** Id que no choca con los de otro dispositivo: milisegundos·100 + azar. */
@@ -153,6 +163,19 @@
     return d.nextId++;
   }
 
-  const api = { merge3, mergeByName, fingerprint, newId, simplify };
+  /** ¿Lo escribió una versión de la app anterior al historial y las notas? */
+  const isOld = root => (Number(root && root.version) || 1) < 2;
+  /** Si lo de Drive es de una versión vieja, recupera de lo último sincronizado aquí lo que ella no conoce. */
+  function repairOld(d, base) {
+    if (!base) return d;
+    const games = x => new Map(x.categories.flatMap(c => c.groups.flatMap(g => g.games.map(j => [j.id, j]))));
+    const old = games(base), now = games(d);
+    const kept = (base.history || []).filter(h => !(old.get(h.id)?.done && now.get(h.id) && !now.get(h.id).done)), ids = new Set(kept.map(h => h.id));
+    d.history = kept.concat((d.history || []).filter(h => !ids.has(h.id)));
+    now.forEach((j, id) => { const o = old.get(id); if (o) { j.note = o.note || ''; j.release = o.release || ''; j.owned = o.owned || ''; } });
+    return d;
+  }
+
+  const api = { isOld, repairOld, merge3, mergeByName, fingerprint, newId, simplify };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.G2PMerge = api;
 })(typeof self !== 'undefined' ? self : this);
