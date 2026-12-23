@@ -33,6 +33,7 @@ const P = {
   save: 'M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z',
   upload: 'M9 16h6v-6h4l-7-7-7 7h4zm-4 2h14v2H5z',
   open: 'M19 19H5V5h7V3H5a2 2 0 00-2 2v14a2 2 0 002 2h14c1.1 0 2-.9 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z',
+  play: 'M21.58 7.19c-.23-.86-.91-1.54-1.77-1.77C18.25 5 12 5 12 5s-6.25 0-7.81.42c-.86.23-1.54.91-1.77 1.77C2 8.75 2 12 2 12s0 3.25.42 4.81c.23.86.91 1.54 1.77 1.77C5.75 19 12 19 12 19s6.25 0 7.81-.42c.86-.23 1.54-.91 1.77-1.77C22 15.25 22 12 22 12s0-3.25-.42-4.81zM10 15V9l5.2 3-5.2 3z',
   grid: 'M3 3v8h8V3H3zm6 6H5V5h4v4zm-6 4v8h8v-8H3zm6 6H5v-4h4v4zm4-16v8h8V3h-8zm6 6h-4V5h4v4zm-6 4v8h8v-8h-8zm6 6h-4v-4h4v4z',
   list: 'M3 14h4v-4H3v4zm0 5h4v-4H3v4zM3 9h4V5H3v4zm5 5h13v-4H8v4zm0 5h13v-4H8v4zM8 5v4h13V5H8z',
   pad: 'M21.58 16.09l-1.09-7.66C20.21 6.46 18.52 5 16.53 5H7.47C5.48 5 3.79 6.46 3.51 8.43l-1.09 7.66C2.2 17.63 3.39 19 4.94 19c.68 0 1.32-.27 1.8-.75L9 16h6l2.25 2.25c.48.48 1.13.75 1.8.75 1.56 0 2.75-1.37 2.53-2.91zM11 11H9v2H8v-2H6v-1h2V8h1v2h2v1zm4-1c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1zm2 3c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1z',
@@ -629,6 +630,9 @@ function gameDialog(c, game, gid) {
       <label class="field"><span>Usuarios</span><input id="gUser" inputmode="numeric" placeholder="0-100" value="${j.user != null ? Scores.fmtUser(j.user) : ''}"></label>
       <label class="field"><span>Steam %</span><input id="gSteam" inputmode="numeric" placeholder="0-100" value="${j.steam ?? ''}"></label></div>
     <div class="links" id="gLinks">${links(j.title || '')}</div>
+    <button class="btn hltbbtn" type="button" id="gTrailer">${ic('play')}Tráiler en YouTube</button>
+    <div class="chips hidden" id="gTrailerOpts"><button class="chip" type="button" data-t="views">El más visto</button>
+      <button class="chip" type="button" data-t="new">El más reciente</button><button class="chip" type="button" data-t="search">Buscarlo yo</button></div>
     ${isNew ? '' : `<a class="btn hltbbtn" id="gHltb" target="_blank" rel="noopener"
       href="${j.link ? esc(j.link) : `https://howlongtobeat.com/?q=${encodeURIComponent(j.title)}`}">${ic('open')}Abrir en HowLongToBeat (puntuar)</a>`}
     ${j.cover ? `<div class="cvrow" id="gCover"><div class="cv mini">${coverImg(j)}</div><span>Carátula de HowLongToBeat</span>
@@ -672,6 +676,24 @@ function gameDialog(c, game, gid) {
     } }],
     d => {
       wirePlatform(d);
+      // Tráiler: el programa de Windows trae los resultados de YouTube y aquí se elige; se abre en el navegador
+      const tb = d.querySelector('#gTrailer'), topts = d.querySelector('#gTrailerOpts');
+      tb.onclick = () => topts.classList.toggle('hidden');
+      topts.querySelectorAll('.chip').forEach(ch => ch.onclick = async () => {
+        const t = NoteParser.parseLine(d.querySelector('#gTitle').value.split('\n')[0]).title.trim();
+        if (!t) return;
+        topts.classList.add('hidden');
+        const T = self.G2PTrailer, search = T.searchUrlEs(t);
+        if (ch.dataset.t === 'search' || !self.G2PHost?.available) { window.open(search, '_blank'); return; }
+        tb.disabled = true; const old = tb.innerHTML; tb.innerHTML = ic('play') + 'Buscando el tráiler…';
+        let v = null;
+        // Primero en español; si no hay, en inglés
+        try { const r = await G2PHost.ask('trailerPage', { url: search }); if (r.ok && r.data) v = T.pickSpanish(T.parse(r.data), t, ch.dataset.t); } catch { }
+        if (!v) try { const r = await G2PHost.ask('trailerPage', { url: T.searchUrl(t) }); if (r.ok && r.data) v = T.pick(T.parse(r.data), t, ch.dataset.t); } catch { }
+        tb.disabled = false; tb.innerHTML = old;
+        if (!v) toast('No he podido elegir uno: te abro la búsqueda');
+        window.open(v ? T.watchUrl(v.id) : search, '_blank');
+      });
       const del = d.querySelector('#gCoverDel');
       if (del) del.onclick = () => { const r = d.querySelector('#gCover'); r.dataset.del = '1'; r.style.display = 'none'; };
       d.querySelectorAll('#gGroups .chip').forEach(ch => ch.onclick = () => { d.querySelectorAll('#gGroups .chip').forEach(x => x.classList.remove('on')); ch.classList.add('on'); });

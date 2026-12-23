@@ -22,6 +22,9 @@
     const id = ++seq; waiting.set(id, res); wv.postMessage({ cmd, id, ...extra });
   });
 
+  // Para otras funciones que necesitan al programa de Windows (p. ej. el tráiler)
+  self.G2PHost = { available: !!wv, ask };
+
   const st = { available: !!wv, connected: false, email: null, busy: false, pending: false, lastOk: 0, error: null };
   let hooks = { getData: () => null, setData: () => {}, canApply: () => true, onState: () => {} };
   const ls = {
