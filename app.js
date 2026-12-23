@@ -170,7 +170,7 @@ function decode(text) {
   const cats = root.categories.map(c => ({ id: fix(c.id), name: String(c.name || 'Sin nombre'), sort: Number(c.sort) || 0,
     groups: (c.groups || []).map(g => ({ id: fix(g.id), name: String(g.name || 'Grupo'), expanded: g.expanded !== false,
       games: (g.games || []).map(j => ({ id: fix(j.id), title: String(j.title || ''), hours: String(j.hours || ''), done: !!j.done,
-        meta: j.meta ?? null, user: j.user ?? null, steam: j.steam ?? null, platform: String(j.platform || '') })) })) }));
+        meta: j.meta ?? null, user: j.user ?? null, steam: j.steam ?? null, platform: String(j.platform || ''), cover: String(j.cover || '') })) })) }));
   next = Math.max(next, Number(root.nextId) || 1);
   const assign = o => { if (!o.id) o.id = next++; };
   cats.forEach(c => { assign(c); c.groups.forEach(g => { assign(g); g.games.forEach(assign); }); });
@@ -245,7 +245,7 @@ const Dups = {
       const keep = set.filter(o => !remove.has(o.game.id)), gone = set.filter(o => remove.has(o.game.id));
       if (keep.length !== 1 || !gone.length) return;
       const k = keep[0].game;
-      gone.forEach(({ game: x }) => { k.hours ||= x.hours; k.meta ??= x.meta; k.user ??= x.user; k.steam ??= x.steam; k.platform ||= x.platform; });
+      gone.forEach(({ game: x }) => { k.hours ||= x.hours; k.meta ??= x.meta; k.user ??= x.user; k.steam ??= x.steam; k.platform ||= x.platform; k.cover ||= x.cover; });
     });
     data.categories.forEach(c => c.groups.forEach(g => { g.games = g.games.filter(j => !remove.has(j.id)); }));
   },
