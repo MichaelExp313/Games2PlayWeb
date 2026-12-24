@@ -21,21 +21,41 @@ function relLabel(iso, today = isoToday()) {
 
 // ---------------------------------------------------------------- Historial
 function renderHistory() {
-  const all = data.history, years = [...new Set(all.map(h => h.date.slice(0, 4)).filter(Boolean))].sort().reverse();
-  const list = all.filter(h => st.year == null || h.date.slice(0, 4) === st.year).sort((a, b) => (b.date > a.date ? 1 : b.date < a.date ? -1 : b.id - a.id));
-  const sc = list.map(h => h.score).filter(x => x != null), avg = sc.length ? Math.round(sc.reduce((a, b) => a + b, 0) / sc.length) : null;
+  // Se abre en el año en curso (que empieza de cero en enero); los anteriores quedan guardados debajo
+  const all = data.history, now = isoToday().slice(0, 4), yearOf = h => h.date.slice(0, 4), nameOf = y => y || 'Sin fecha';
+  const shelves = [...new Set([now, ...all.map(yearOf).filter(Boolean)])].sort().reverse(); if (all.some(h => !h.date)) shelves.push('');
+  const list = histShown().sort((a, b) => (b.date > a.date ? 1 : b.date < a.date ? -1 : b.id - a.id));
+  const media = l => { const s = l.map(h => h.score).filter(x => x != null); return s.length ? Math.round(s.reduce((a, b) => a + b, 0) / s.length) : null; }, avg = media(list);
+  st.hsel = new Set([...st.hsel].filter(id => list.some(h => h.id === id)));
+  const pick = histPicking();
   const chip = (v, l) => `<button class="chip ${st.year === v ? 'on' : ''}" data-a="histYear" data-id="${v == null ? '*' : v}">${l}</button>`;
   const stat = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
-  return `<div class="top"><button class="ib" data-a="home" aria-label="Volver">${ic('back')}</button><div class="title"><h1>Historial</h1></div></div>
-    <main>${all.length ? `<div class="chips" style="padding:0 12px">${chip(null, 'Todos')}${years.map(y => chip(y, y)).join('')}${all.some(h => !h.date) ? chip('', 'Sin fecha') : ''}</div>
+  const bar = pick ? `<div class="top selbar"><button class="ib" data-a="histSelClear" aria-label="Quitar la selección">${ic('close')}</button>
+      <div class="title"><h1 id="histCount">${st.hsel.size ? plural(st.hsel.size, 'marcado', 'marcados') : 'Toca los juegos'}</h1></div>
+      <button class="ib" data-a="histSelAll" aria-label="Marcar todos" title="Marcar todos">${ic('boxOn')}</button>
+      <button class="ib" data-a="histDate" aria-label="Cambiar la fecha" title="Cambiar la fecha" ${st.hsel.size ? '' : 'disabled style="opacity:.4"'}>${ic('event')}</button>
+      <button class="ib" data-a="histDel" aria-label="Borrar los marcados" title="Borrar los marcados" ${st.hsel.size ? '' : 'disabled style="opacity:.4"'}>${ic('trash')}</button></div>`
+    : `<div class="top"><button class="ib" data-a="home" aria-label="Volver">${ic('back')}</button><div class="title"><h1>Historial</h1></div>
+      ${all.length ? `<button class="ib" data-a="histMenu" aria-label="Opciones del historial">${ic('more')}</button>` : ''}</div>`;
+  const old = st.year === now && !pick ? shelves.filter(y => y !== now) : [];
+  return `${bar}
+    <main>${all.length ? `<div class="chips" style="padding:0 12px">${shelves.map(y => chip(y, nameOf(y))).join('')}${chip(null, 'Todos')}</div>
       <div class="stats" id="histStats">${stat(list.length, list.length === 1 ? 'juego' : 'juegos')}${stat(Hours.pending(list) || '—', 'de juego')}${stat(avg ?? '—', 'tu nota media')}</div>
-      ${list.map(h => `<div class="hist" data-a="histEdit" data-id="${h.id}"><div class="cv mini">${coverImg(h)}</div><div class="ht"><div>${esc(h.title)}</div>
+      ${!pick && list.length && Recap.available(st.year) ? recapButton(st.year) : ''}
+      ${list.length ? '' : `<p class="small" style="text-align:center;padding:16px">${st.year === now ? `Aún no has terminado ningún juego en ${now}.` : 'No hay juegos aquí.'}</p>`}
+      ${list.map(h => `<div class="hist${st.hsel.has(h.id) ? ' sel' : ''}" data-a="histEdit" data-id="${h.id}">${pick ? ic(st.hsel.has(h.id) ? 'boxOn' : 'boxOff') : ''}<div class="cv mini">${coverImg(h)}</div><div class="ht"><div>${esc(h.title)}</div>
         <small>${[showDate(h.date) || 'Sin fecha', h.platform && Platforms.short(h.platform), h.hours && h.hours + 'h'].filter(Boolean).map(esc).join(' · ')}</small>
         ${h.comment ? `<small class="cm">${esc(h.comment)}</small>` : ''}</div>
-        ${h.score != null ? `<span class="mc big bg-${Scores.cls(h.score)}">${h.score}</span>` : '<span class="rate">Puntuar</span>'}</div>`).join('')}`
+        ${h.score != null ? `<span class="mc big bg-${Scores.cls(h.score)}">${h.score}</span>` : '<span class="rate">Puntuar</span>'}</div>`).join('')}
+      ${old.length ? `<h4 class="oldy">Años anteriores</h4>${old.map(y => { const l = all.filter(h => yearOf(h) === y), m = media(l);
+        return `<div class="ycard" data-a="histYear" data-id="${y}"><div><b>${nameOf(y)}</b><small>${[plural(l.length, 'juego', 'juegos'), Hours.pending(l), m != null && 'media ' + m].filter(Boolean).join(' · ')}</small></div></div>`; }).join('')}` : ''}`
     : `<div class="empty">${ic('trophy')}<h2>Aún no hay juegos terminados</h2><p>Cuando taches un juego aparecerá aquí con la fecha. También puedes añadir los de antes con el botón de abajo.</p></div>`}</main>
     <div class="fabs"><button class="fab" data-a="histAdd">${ic('add')}Terminado</button></div>`;
 }
+const histShown = () => data.history.filter(h => st.year == null || h.date.slice(0, 4) === st.year);
+const histPicking = () => st.screen === 'history' && (st.hsel.size > 0 || !!st.hselMode);
+function histToggle(id) { st.hsel.has(id) ? st.hsel.delete(id) : st.hsel.add(id); if (!st.hsel.size) st.hselMode = false; render(); }
+function histRemove(list, msg) { const ids = new Set(list.map(h => h.id)); st.hsel = new Set(); st.hselMode = false; change(msg, () => { data.history = data.history.filter(h => !ids.has(h.id)); }); }
 function finishedDialog(h) {
   const isNew = !h; h = h || { title: '', date: isoToday(), score: null, comment: '', hours: '', platform: '' };
   dialog(isNew ? 'Añadir terminado' : 'Juego terminado', `
@@ -54,6 +74,7 @@ function finishedDialog(h) {
       const n = { title: v('#hTitle'), date: v('#hDate'), score: s, hours: Hours.normalize(v('#hHours')), platform: readPlatform(d, 'hp'), comment: v('#hComment') };
       const cur = data.history.find(x => x.id === h.id);
       if (isNew) data.history.push({ id: nid(), cover: '', ...n }); else if (cur) Object.assign(cur, n);
+      if (st.year != null) st.year = n.date.slice(0, 4);   // se ve en el año en el que ha quedado
       commit();
     } }], d => wirePlatform(d, 'hp'));
 }
@@ -109,16 +130,34 @@ function selectionBar() {
   const b = (a, i, l) => `<button class="ib" data-a="${a}" aria-label="${l}" title="${l}" ${st.sel.size ? '' : 'disabled style="opacity:.4"'}>${ic(i)}</button>`;
   return `<div class="top selbar"><button class="ib" data-a="selClear" aria-label="Quitar la selección">${ic('close')}</button>
     <div class="title"><h1 id="selCount">${st.sel.size ? plural(st.sel.size, 'marcado', 'marcados') : 'Toca los juegos'}</h1></div>
-    ${b('selMove', 'folder', 'Mover a otro grupo')}${b('selColor', 'palette', 'Color')}${b('selPlatform', 'pad', 'Plataforma')}
+    ${b('selMove', 'folder', 'Mover a otro grupo')}${b('selColor', 'palette', 'Color')}${b('selPlatform', 'pad', 'Plataforma')}${b('selDrop', 'trash', 'Eliminar')}
     <button class="ib" data-a="selMenu" aria-label="Más acciones">${ic('more')}</button></div>`;
 }
 const selGames = () => allGames().filter(o => st.sel.has(o.game.id)).map(o => o.game);
 function selAct(msg, fn) { const gs = selGames(); st.selMode = false; st.sel = new Set(); change(msg, () => fn(gs)); }
 
 const ExtraActions = {
-  openHistory() { st.screen = 'history'; st.year = null; st.search = null; render(); scrollTo(0, 0); },
-  histYear(v) { st.year = v === '*' ? null : v; render(); },
-  histEdit(id) { finishedDialog(data.history.find(h => h.id === +id)); },
+  recap(y) { openRecap(y); },
+  openHistory() { st.screen = 'history'; st.year = isoToday().slice(0, 4); ExtraActions.histReset(); st.search = null; render(); scrollTo(0, 0); },
+  histReset() { st.hsel = new Set(); st.hselMode = false; },
+  histYear(v) { st.year = v === '*' ? null : v; ExtraActions.histReset(); render(); scrollTo(0, 0); },
+  histSelClear() { ExtraActions.histReset(); render(); },
+  histSelAll() { st.hsel = new Set(histShown().map(h => h.id)); render(); },
+  histDel() { const l = data.history.filter(h => st.hsel.has(h.id)); if (l.length) histRemove(l, `${plural(l.length, 'juego quitado', 'juegos quitados')} del historial`); },
+  histDate() {
+    const ids = new Set(st.hsel), n = plural(ids.size, 'juego', 'juegos');
+    dialog(`Fecha de ${n}`, `<label class="field"><span>Los terminé el…</span><input id="hdAll" type="date" value="${isoToday()}"></label>`, [{ label: 'Cancelar' }, { label: 'Aplicar', cls: 'fill', fn: d => {
+      const v = d.querySelector('#hdAll').value; ExtraActions.histReset(); change(`Fecha cambiada a ${n}`, () => data.history.forEach(h => { if (ids.has(h.id)) h.date = v; })); } }]);
+  },
+  histMenu() {
+    const l = histShown(), all = data.history, y = st.year || 'Sin fecha';
+    const ask = (what, list) => confirmDlg(`¿Vaciar ${what}?`, `Se quitarán ${plural(list.length, 'juego terminado', 'juegos terminados')} con sus notas y comentarios. Tus listas de juegos no cambian. Podrás deshacerlo justo después.`,
+      'Vaciar', () => histRemove(list, 'Historial vaciado'));
+    sheet([...(l.length ? [{ label: 'Marcar varios', icon: 'boxOn', fn: () => { st.hselMode = true; render(); } }] : []),
+      ...(st.year != null && l.length && l.length < all.length ? [{ label: `Vaciar «${y}» (${l.length})`, icon: 'sweep', danger: true, fn: () => ask(`«${y}»`, l) }] : []),
+      { label: `Vaciar todo el historial (${all.length})`, icon: 'sweep', danger: true, fn: () => ask('todo el historial', all) }]);
+  },
+  histEdit(id) { if (histPicking()) return histToggle(+id); finishedDialog(data.history.find(h => h.id === +id)); },
   histAdd() { finishedDialog(null); },
   pickGame() { pickDialog(0); },
   selClear() { st.sel = new Set(); st.selMode = false; render(); },
@@ -138,28 +177,30 @@ const ExtraActions = {
     dialog(`Plataforma de ${n}`, platformField('', 'sp'), [{ label: 'Cancelar' }, { label: 'Aplicar', cls: 'fill', fn: d => { const p = readPlatform(d, 'sp');
       selAct(`${n}: plataforma cambiada`, gs => gs.forEach(j => { j.platform = p; })); } }], d => wirePlatform(d, 'sp'));
   },
+  selDrop() { const n = plural(st.sel.size, 'juego', 'juegos'); selAct(`${n} a la papelera, en Eliminados`, dropGames); },
   selMenu() {
     const c = cat(st.catId), n = plural(st.sel.size, 'juego', 'juegos'), all = { label: 'Marcar todos', icon: 'boxOn', fn: () => { c.groups.filter(g => shown(c, g)).forEach(g => visible(c, g).forEach(j => st.sel.add(j.id))); render(); } };
     sheet(!st.sel.size ? [all] : [all,
       { label: 'Ya los tengo', icon: 'owned', fn: () => selAct(`${n}: ya los tienes`, gs => gs.forEach(j => { j.owned = 'si'; })) },
       { label: 'Por comprar', icon: 'cart', fn: () => selAct(`${n} por comprar`, gs => gs.forEach(j => { j.owned = 'no'; })) },
       ...(self.G2PHost?.available ? [{ label: 'Buscar los datos que faltan', icon: 'globe', fn: () => { const gs = selGames(); ExtraActions.selClear(); findMissing(gs); } }] : []),
-      { label: 'Terminados', icon: 'done', fn: () => selAct(`${n} al historial y a la papelera`, gs => setDone(gs, true)) },
-      { label: 'Eliminar', icon: 'trash', danger: true, fn: () => selAct(`${n} eliminados`, gs => { const ids = new Set(gs.map(j => j.id));
-        data.categories.forEach(x => x.groups.forEach(y => { y.games = y.games.filter(j => !ids.has(j.id)); })); }) }]);
+      { label: 'Completados', icon: 'done', fn: () => selAct(`${n} al historial`, gs => setDone(gs, true)) }]);
   },
   autoStop() { AutoFill.stop(); toast('Búsqueda de datos parada'); },
   autoShow() { AutoFill.show(); },
 };
 // Ctrl + clic marca; mantener pulsado también (pantallas táctiles)
 document.addEventListener('click', e => {
-  const r = e.target.closest?.('.row[data-gid], .cell[data-gid]');
-  if (r && (e.ctrlKey || e.metaKey) && st.screen === 'cat') { e.preventDefault(); e.stopImmediatePropagation(); toggleSel(+r.dataset.row); }
+  const r = e.target.closest?.('.row[data-gid], .cell[data-gid]'), hi = e.target.closest?.('.hist');
+  if (hi && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.stopImmediatePropagation(); histToggle(+hi.dataset.id); }
+  else if (r && (e.ctrlKey || e.metaKey) && st.screen === 'cat') { e.preventDefault(); e.stopImmediatePropagation(); toggleSel(+r.dataset.row); }
   else if (pressDone) { pressDone = false; e.preventDefault(); e.stopImmediatePropagation(); }
 }, true);
 let pressT = null, pressDone = false;
 document.addEventListener('pointerdown', e => {
   pressDone = false;
+  const hi = e.target.closest?.('.hist');
+  if (hi && !e.button) { pressT = setTimeout(() => { pressDone = true; histToggle(+hi.dataset.id); }, 550); return; }
   const r = e.target.closest?.('.row[data-gid], .cell[data-gid]'); if (!r || e.button || st.screen !== 'cat') return;
   pressT = setTimeout(() => { pressDone = true; toggleSel(+r.dataset.row); }, 550);
 }, true);

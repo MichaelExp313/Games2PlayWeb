@@ -214,3 +214,29 @@ label.check { display: flex; align-items: center; gap: 8px; margin: 10px 0 4px; 
 .spin { width: 18px; height: 18px; border: 2px solid var(--primary); border-right-color: transparent; border-radius: 50%; animation: giro 1s linear infinite; flex: none; }
 @keyframes giro { to { transform: rotate(360deg); } }
 body.autoon main { padding-bottom: 170px; } body.autoon #toast { bottom: 160px; }
+
+.hist.sel { background: var(--primary-c); } .oldy { margin: 18px 16px 6px; color: var(--primary); }
+.ycard { margin: 6px 12px; padding: 12px 16px; border-radius: 14px; background: var(--s-low); cursor: pointer; } .ycard:hover { background: var(--s-high); }
+.ycard b { display: block; font-size: 17px; } .ycard small { color: var(--on-s-var); font-size: 13px; }
+
+/* Tu año en juegos */
+.recapbtn { display: flex; align-items: center; gap: 12px; width: calc(100% - 24px); margin: 6px 12px 8px; padding: 13px 18px; border-radius: 16px; background: linear-gradient(90deg, #5b2bd9, #c2267f); color: #fff; text-align: left; }
+.recapbtn b { display: block; font-size: 17px; } .recapbtn small { font-size: 13px; }
+#recap { position: fixed; inset: 0; z-index: 40; color: #fff; display: flex; flex-direction: column; cursor: pointer; user-select: none; background: linear-gradient(#5b2bd9, #c2267f); }
+#recap.p-total { background: linear-gradient(#0b5fa5, #14204f); } #recap.p-horas { background: linear-gradient(#b3410e, #6a1140); } #recap.p-largos { background: linear-gradient(#0f6e56, #0b2e45); }
+#recap.p-plataformas { background: linear-gradient(#7a2bb8, #1d1a5c); } #recap.p-mejores { background: linear-gradient(#8a5a00, #5a1c10); } #recap.p-meses { background: linear-gradient(#0e6b80, #1b2360); } #recap.p-resumen { background: linear-gradient(#5b2bd9, #8e1f66); }
+.rtop { display: flex; align-items: center; gap: 4px; padding: calc(6px + env(safe-area-inset-top)) 6px 0 14px; } .rtop i { flex: 1; height: 4px; border-radius: 2px; background: rgba(255,255,255,.35); } .rtop i.on { background: #fff; }
+#recap .ib { color: #fff; }
+.rbody { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; width: min(480px, calc(100% - 48px)); margin: 0 auto; text-align: center; animation: entra .35s ease-out; }
+.rbody::before, .rbody::after { content: ''; margin: auto; }
+@keyframes entra { from { opacity: 0; transform: translateY(18px); } }
+@media (prefers-reduced-motion: reduce) { .rbody { animation: none; } }
+.rbody p { font-size: 19px; margin: 8px 0; } .rbody h2 { font-size: 29px; font-weight: 900; margin: 0 0 18px; line-height: 1.15; }
+.r1 { font-size: 58px; font-weight: 900; line-height: 1.1; } .r2 { font-size: 32px; font-weight: 700; } .rnum { font-size: 130px; font-weight: 900; line-height: 1.05; }
+.rcov { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-bottom: 20px; } .rcov .cv.mini { width: 84px; }
+#recap .cv { cursor: inherit; flex: none; }
+.rank { list-style: none; margin: 0; padding: 0; } .rank li { display: flex; align-items: center; gap: 14px; padding: 6px 0; text-align: left; font-size: 18px; } .rank i { font-style: normal; font-weight: 900; font-size: 24px; width: 20px; } .rank span { flex: 1; font-weight: 700; } .rank b { font-weight: 900; white-space: nowrap; }
+.rbar { padding: 8px 0; font-size: 18px; } .rbar > div:first-child { display: flex; justify-content: space-between; margin-bottom: 5px; } .tr { height: 12px; border-radius: 6px; background: rgba(255,255,255,.2); overflow: hidden; } .tr div { height: 100%; border-radius: 6px; background: #fff; }
+.rmon { display: flex; align-items: flex-end; gap: 5px; height: 175px; margin-top: 24px; } .rmon > div { flex: 1; } .rmon > div > div { border-radius: 4px; background: rgba(255,255,255,.5); } .rmon .top { background: #fff; } .rmon small { font-weight: 700; }
+.rsum { text-align: left; border-radius: 22px; padding: 20px; background: linear-gradient(135deg, #3d1a9e, #9c1f68); } .rsum h3 { margin: 0 0 12px; font-size: 26px; font-weight: 900; } .rsum p { font-size: 15px; margin: 4px 0; }
+.rn { display: flex; margin-bottom: 14px; } .rn div { flex: 1; font-size: 13px; } .rn b { display: block; font-size: 32px; font-weight: 900; } .rsave { background: #fff; color: #3d1a9e; margin: 18px auto 0; display: inline-flex; align-items: center; gap: 8px; }

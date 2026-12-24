@@ -90,7 +90,7 @@
     setMeta({ fileId: f.files[0].id });
     return { id: f.files[0].id, version: Number(f.files[0].version) };
   }
-  const encode = d => JSON.stringify({ app: 'Games2Play', version: 2, nextId: d.nextId, categories: d.categories, history: d.history || [] }, null, 1);
+  const encode = d => JSON.stringify({ app: 'Games2Play', version: 3, nextId: d.nextId, categories: d.categories, history: d.history || [] }, null, 1);
   async function upload(fid, id, d) {
     let o;
     if (id) o = await json('PATCH', `${UP}/${id}?uploadType=media&fields=id,version`, encode(d), 'application/json');
@@ -118,7 +118,7 @@
     const r = await drive('GET', `${API}/${remote.id}?alt=media`);
     if (!r.ok) throw new Error('Drive respondió ' + r.status);
     const raw = await r.text(), old = M.isOld(JSON.parse(raw));
-    const rd = old ? M.repairOld(self.G2PDecode(raw), b) : self.G2PDecode(raw);
+    const rd = old ? M.repairOld(self.G2PDecode(raw), b, JSON.parse(raw).version) : self.G2PDecode(raw);
     let merged = !b && isEmpty(local) ? rd : !b ? M.mergeByName(local, rd) : M.merge3(b, local, rd);
     const now = hooks.getData();
     if (M.fingerprint(now) !== M.fingerprint(local) || JSON.stringify(now) !== JSON.stringify(local)) merged = M.merge3(local, clone(now), merged);

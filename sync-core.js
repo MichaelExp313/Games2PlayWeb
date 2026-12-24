@@ -11,7 +11,7 @@
    «expanded» (grupo abierto/cerrado) es de cada dispositivo y no se sincroniza. */
 (function (root) {
   'use strict';
-  const GAME_F = ['title', 'hours', 'done', 'meta', 'user', 'steam', 'platform', 'cover', 'link', 'color', 'note', 'release', 'owned'];
+  const GAME_F = ['title', 'hours', 'done', 'meta', 'user', 'steam', 'platform', 'cover', 'link', 'color', 'note', 'release', 'owned', 'dropped'];
   const HIST_F = ['title', 'date', 'score', 'comment', 'hours', 'platform', 'cover'];
 
   function simplify(s) {
@@ -28,7 +28,7 @@
         groups.set(g.id, { name: g.name, expanded: g.expanded !== false, parent: c.id }); groupOrder.get(c.id).push(g.id); gameOrder.set(g.id, []);
         g.games.forEach(j => {
           const o = { parent: g.id }; GAME_F.forEach(f => { o[f] = norm(j[f]); });
-          o.hours = o.hours || ''; o.platform = o.platform || ''; o.cover = o.cover || ''; o.link = o.link || ''; ['color', 'note', 'release', 'owned'].forEach(f => { o[f] = o[f] || ''; }); o.done = !!o.done; o.title = o.title || '';
+          o.hours = o.hours || ''; o.platform = o.platform || ''; o.cover = o.cover || ''; o.link = o.link || ''; ['color', 'note', 'release', 'owned'].forEach(f => { o[f] = o[f] || ''; }); o.done = !!o.done; o.dropped = !!o.dropped; o.title = o.title || '';
           games.set(j.id, o); gameOrder.get(g.id).push(j.id);
         });
       });
@@ -93,6 +93,7 @@
     const groups = mergeLevel(B.groups, L.groups, R.groups, ['name', 'parent'], ['expanded'], null);
     const games = mergeLevel(B.games, L.games, R.games, GAME_F.concat('parent'), [], (id, r) => extraGames.push([next++, { ...r }, id]));
     extraGames.forEach(([nid, g]) => games.set(nid, g));
+    games.forEach(g => { if (!g.done) g.dropped = false; });
 
     // Un juego que se queda necesita su grupo, y un grupo su categoría (se recuperan si un lado los borró)
     const rescue = (map, id, ...srcs) => { for (const s of srcs) if (s.has(id)) { map.set(id, { ...s.get(id) }); return true; } return false; };
@@ -152,7 +153,7 @@
   function fingerprint(d) {
     if (!d) return '';
     return JSON.stringify(d.categories.map(c => [c.id, c.name, Number(c.sort) || 0, c.groups.map(g => [g.id, g.name,
-      g.games.map(j => [j.id, j.title || '', j.hours || '', !!j.done, norm(j.meta), norm(j.user), norm(j.steam), j.platform || '', j.cover || '', j.link || '', j.color || '', j.note || '', j.release || '', j.owned || ''])])]))
+      g.games.map(j => [j.id, j.title || '', j.hours || '', !!j.done, norm(j.meta), norm(j.user), norm(j.steam), j.platform || '', j.cover || '', j.link || '', j.color || '', j.note || '', j.release || '', j.owned || '', !!j.dropped])])]))
       + JSON.stringify([...(d.history || [])].sort((a, b) => a.id - b.id).map(h => [h.id, ...HIST_F.map(f => h[f] ?? (f === 'score' ? null : ''))]));
   }
 
@@ -164,14 +165,16 @@
   }
 
   /** ¿Lo escribió una versión de la app anterior al historial y las notas? */
-  const isOld = root => (Number(root && root.version) || 1) < 2;
+  const isOld = root => (Number(root && root.version) || 1) < 3;
   /** Si lo de Drive es de una versión vieja, recupera de lo último sincronizado aquí lo que ella no conoce. */
-  function repairOld(d, base) {
+  function repairOld(d, base, version = 1) {
     if (!base) return d;
     const games = x => new Map(x.categories.flatMap(c => c.groups.flatMap(g => g.games.map(j => [j.id, j]))));
     const old = games(base), now = games(d);
+    now.forEach((j, id) => { j.dropped = !!(j.done && old.get(id)?.dropped); });
+    if (version >= 2) return d;   // la 1.33 y la 1.34 solo desconocen los eliminados
     const kept = (base.history || []).filter(h => !(old.get(h.id)?.done && now.get(h.id) && !now.get(h.id).done)), ids = new Set(kept.map(h => h.id));
-    d.history = kept.concat((d.history || []).filter(h => !ids.has(h.id)));
+    d.history = kept.concat((d.history || []).filter(h => !ids.has(h.id) && !old.get(h.id)?.dropped));
     now.forEach((j, id) => { const o = old.get(id); if (o) { j.note = o.note || ''; j.release = o.release || ''; j.owned = o.owned || ''; } });
     return d;
   }

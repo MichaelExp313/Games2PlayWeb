@@ -166,7 +166,7 @@ const NoteParser = {
     return order.map(n => ({ name: n, games: map.get(simplify(n)) })).filter(g => g.games.length || groups);
   },
   exportCategory(c) {
-    return c.groups.map(g => [g.name, ...g.games.map(j => `- ${j.done ? '✓ ' : ''}${j.title}${j.hours ? ' ' + j.hours + 'h' : ''}`)].join('\n')).join('\n\n') + '\n';
+    return c.groups.map(g => [g.name, ...g.games.filter(j => !j.dropped).map(j => `- ${j.done ? '✓ ' : ''}${j.title}${j.hours ? ' ' + j.hours + 'h' : ''}`)].join('\n')).join('\n\n') + '\n';
   },
 };
 
@@ -176,7 +176,7 @@ let data = { categories: [], nextId: 1, history: [] };
 let settings = { theme: 0 };
 const ls = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); return true; } catch { return false; } } };
 
-function encode(d) { return JSON.stringify({ app: 'Games2Play', version: 2, nextId: d.nextId, categories: d.categories, history: d.history || [] }, null, 1); }
+function encode(d) { return JSON.stringify({ app: 'Games2Play', version: 3, nextId: d.nextId, categories: d.categories, history: d.history || [] }, null, 1); }
 function decode(text) {
   const root = JSON.parse(text);
   if (!root || !Array.isArray(root.categories)) throw new Error('No es una copia de Games2Play');
@@ -186,7 +186,7 @@ function decode(text) {
     groups: (c.groups || []).map(g => ({ id: fix(g.id), name: String(g.name || 'Grupo'), expanded: g.expanded !== false,
       games: (g.games || []).map(j => ({ id: fix(j.id), title: String(j.title || ''), hours: String(j.hours || ''), done: !!j.done,
         meta: j.meta ?? null, user: j.user ?? null, steam: j.steam ?? null, platform: String(j.platform || ''), cover: String(j.cover || ''), link: String(j.link || ''), color: String(j.color || ''),
-        note: String(j.note || ''), release: String(j.release || ''), owned: String(j.owned || '') })) })) }));
+        note: String(j.note || ''), release: String(j.release || ''), owned: String(j.owned || ''), dropped: !!(j.done && j.dropped) })) })) }));
   next = Math.max(next, Number(root.nextId) || 1);
   const assign = o => { if (!o.id) o.id = next++; };
   cats.forEach(c => { assign(c); c.groups.forEach(g => { assign(g); g.games.forEach(assign); }); });
@@ -202,12 +202,14 @@ const asFinished = (j, date) => ({ id: j.id, title: j.title, date, score: null, 
 /** Tacha o recupera. Al tachar entra en el historial con la fecha de hoy; al recuperar sale, salvo que tuviera nota o comentario. */
 function setDone(games, done) {
   games.filter(j => j.done !== done).forEach(j => {
-    j.done = done;
+    j.done = done; j.dropped = false;
     const h = data.history.find(x => x.id === j.id);
     if (done) { if (h) h.date = isoToday(); else data.history.push(asFinished(j, isoToday())); }
     else if (h && h.score == null && !h.comment) data.history = data.history.filter(x => x !== h);
   });
 }
+/** Elimina sin dar por terminado: a la papelera, en «Eliminados», y sin tocar el historial. */
+function dropGames(games) { games.forEach(j => { if (!j.done) { j.done = true; j.dropped = true; } }); }
 function load() {
   const raw = ls.get(KEY);
   if (raw) try { data = decode(raw); } catch { ls.set(KEY + '-danado', raw); }
@@ -221,12 +223,13 @@ const cat = id => data.categories.find(c => c.id === id);
 function findGroup(gid) { for (const c of data.categories) for (const g of c.groups) if (g.id === gid) return { cat: c, group: g }; return null; }
 function findGame(id) { for (const c of data.categories) for (const g of c.groups) for (const j of g.games) if (j.id === id) return { cat: c, group: g, game: j }; return null; }
 function allGames() { const r = []; data.categories.forEach(c => c.groups.forEach(g => g.games.forEach(j => r.push({ cat: c, group: g, game: j })))); return r; }
-const catGames = c => c.groups.flatMap(g => g.games);
+const catGames = c => c.groups.flatMap(g => g.games).filter(j => !j.dropped);   // sin los eliminados
+const inTrash = j => j.done && j.dropped === !!st.dropped;                       // los de la pestaña abierta de la papelera
 const trashCount = () => allGames().filter(o => o.game.done).length;
 const move = (arr, i, d) => { const j = i + d; if (i < 0 || j < 0 || j >= arr.length) return; arr.splice(j, 0, arr.splice(i, 1)[0]); };
 const newGame = (t, h = '', o = {}) => ({ id: nid(), title: t.trim(), hours: Hours.normalize(h), done: !!o.done, meta: o.meta ?? null,
   user: o.user ?? null, steam: o.steam ?? null, platform: (o.platform || '').trim(),
-  cover: o.cover || '', link: o.link || '', color: o.color || '', note: o.note || '', release: o.release || '', owned: o.owned || '' });
+  cover: o.cover || '', link: o.link || '', color: o.color || '', note: o.note || '', release: o.release || '', owned: o.owned || '', dropped: !!(o.done && o.dropped) });
 
 /** Cambio con opción de deshacer. */
 let syncGen = 0;   // sube cada vez que llegan cambios de otro dispositivo
@@ -239,19 +242,19 @@ function change(msg, fn) {
 }
 function commit() { save(); render(); }
 
-function importInto(catId, parsed) {
+function importInto(catId, parsed, merging) {
   const c = cat(catId); let ng = 0, nj = 0;
   parsed.forEach(pg => {
     let g = c.groups.find(x => simplify(x.name) === simplify(pg.name));
     if (!g) { g = { id: nid(), name: pg.name.trim(), expanded: true, games: [] }; c.groups.push(g); ng++; }
-    const have = new Set(g.games.map(j => simplify(j.title)));
+    const have = new Set(g.games.filter(j => merging || !j.dropped).map(j => simplify(j.title)));   // lo eliminado se puede volver a añadir
     pg.games.forEach(p => { if (have.has(simplify(p.title))) return; have.add(simplify(p.title)); g.games.push(newGame(p.title, p.hours, p)); nj++; });
   });
   return [ng, nj];
 }
 function addMany(gid, text) {
   const { group } = findGroup(gid) || {}; if (!group) return 0;
-  const have = new Set(group.games.map(j => simplify(j.title))), ids = []; let n = 0;
+  const have = new Set(group.games.filter(j => !j.dropped).map(j => simplify(j.title))), ids = []; let n = 0;
   NoteParser.parse(text, false).flatMap(g => g.games).forEach(p => {
     if (have.has(simplify(p.title))) return; have.add(simplify(p.title)); const g = newGame(p.title, p.hours, p); group.games.push(g); if (!g.done) ids.push(g.id); n++;
   });
@@ -262,7 +265,7 @@ function mergeData(incoming) {
   incoming.categories.forEach(ic => {
     let c = data.categories.find(x => simplify(x.name) === simplify(ic.name));
     if (!c) { c = { id: nid(), name: ic.name, sort: ic.sort || 0, groups: [] }; data.categories.push(c); }
-    importInto(c.id, ic.groups.map(g => ({ name: g.name, games: g.games })));
+    importInto(c.id, ic.groups.map(g => ({ name: g.name, games: g.games })), true);
   });
   const key = h => simplify(h.title) + h.date, have = new Set(data.history.map(key)), ids = new Set(data.history.map(h => h.id));
   (incoming.history || []).forEach(h => { if (have.has(key(h))) return; have.add(key(h)); const id = ids.has(h.id) ? nid() : h.id; ids.add(id); data.history.push({ ...h, id }); });
@@ -273,7 +276,7 @@ const Dups = {
   key: t => simplify(String(t).replace(/\([^)]*\)?/g, ' ')).replace(/[^a-z0-9]+/g, ' ').trim(),
   find() {
     const m = new Map();
-    allGames().forEach(o => { const k = this.key(o.game.title); if (!k) return; if (!m.has(k)) m.set(k, []); m.get(k).push(o); });
+    allGames().forEach(o => { const k = this.key(o.game.title); if (!k || o.game.dropped) return; if (!m.has(k)) m.set(k, []); m.get(k).push(o); });
     return [...m.values()].filter(s => s.length > 1).sort((a, b) => collator.compare(a[0].game.title, b[0].game.title));
   },
   resolve(remove, fill) {
@@ -288,7 +291,7 @@ const Dups = {
 };
 
 // ---------------------------------------------------------------- Estado de pantalla
-const st = { screen: 'home', catId: null, search: null, filter: {}, quick: null, lastGroup: {}, own: {}, sel: new Set(), year: null, dupRemove: new Set(), flash: null };
+const st = { screen: 'home', catId: null, search: null, filter: {}, quick: null, lastGroup: {}, own: {}, sel: new Set(), hsel: new Set(), year: null, dupRemove: new Set(), flash: null };
 
 // ---------------------------------------------------------------- Pintar
 function applyTheme() {
@@ -394,7 +397,7 @@ function renderHome() {
     const gs = catGames(c), done = gs.filter(j => j.done).length, h = Hours.pending(gs);
     return `<div class="card"><div class="body" data-a="openCat" data-id="${c.id}">
       <h2>${esc(c.name)}</h2>
-      <div class="small">${plural(gs.length - done, 'pendiente', 'pendientes')}${done ? ` · ${done} en la papelera` : ''}${h ? ' · ' + h : ''}</div>
+      <div class="small">${plural(gs.length - done, 'pendiente', 'pendientes')}${done ? ` · ${plural(done, 'completado', 'completados')}` : ''}${h ? ' · ' + h : ''}</div>
       ${c.groups.length ? `<div class="groups-line">${esc(c.groups.map(g => g.name).join(' · '))}</div>` : ''}
       ${gs.length ? `<div class="progress"><div style="width:${done / gs.length * 100}%"></div></div>` : ''}
     </div><button class="ib" data-a="catMenu" data-id="${c.id}" aria-label="Opciones de ${esc(c.name)}">${ic('more')}</button></div>`;
@@ -405,7 +408,7 @@ function renderHome() {
     ${cloudButton()}
     <button class="ib" data-a="theme" aria-label="Cambiar tema">${ic(themeIcon())}</button>
     <button class="ib" data-a="homeMenu" aria-label="Más opciones">${ic('more')}</button></div>
-    <main>${installHint()}<div class="quickbtns"><button class="btn tonal" data-a="pickGame">${ic('dice')}¿A qué juego?</button>
+    <main>${installHint()}${Recap.featured(data.history) ? recapButton(Recap.featured(data.history)) : ''}<div class="quickbtns"><button class="btn tonal" data-a="pickGame">${ic('dice')}¿A qué juego?</button>
       <button class="btn tonal" data-a="openHistory">${ic('trophy')}Historial</button></div>${data.categories.length ? `<div class="cards">${cards}</div>` :
       `<div class="empty">${ic('pad')}<h2>Aún no tienes listas</h2><p>Crea una categoría, por ejemplo «Juegos por salir», y dentro tus grupos: General, Terror…
       También puedes pegar una nota que ya tengas.</p><p><button class="btn fill" data-a="newCat">Crear categoría</button></p>
@@ -475,7 +478,7 @@ function adder(g) {
 /** Lista para copiar (igual que en el móvil): nombre del grupo y sus juegos con guion. Se puede volver a pegar. */
 function listText(groups, withHours, withDone, names = true) {
   return groups.map(g => {
-    const gs = g.games.filter(j => withDone || !j.done);
+    const gs = g.games.filter(j => !j.dropped && (withDone || !j.done));
     if (!gs.length) return '';
     return (names ? g.name + '\n' : '') + gs.map(j => '- ' + (j.done ? '✓ ' : '') + j.title + (withHours && j.hours ? ` ${j.hours}h` : '')).join('\n');
   }).filter(Boolean).join('\n\n');
@@ -540,25 +543,26 @@ function refreshGroup(gid) {
 }
 
 function renderTrash() {
-  const n = trashCount();
+  const cnts = [false, true].map(x => allGames().filter(o => o.game.done && o.game.dropped === x).length), dr = !!st.dropped, n = cnts[+dr];
   let body = '';
   data.categories.forEach(c => {
-    const cnt = catGames(c).filter(j => j.done).length; if (!cnt) return;
+    const cnt = c.groups.flatMap(g => g.games).filter(inTrash).length; if (!cnt) return;
     body += `<div class="sechead"><h3>${esc(c.name)}</h3><button class="btn" data-a="emptyCat" data-id="${c.id}">Vaciar (${cnt})</button></div>`;
     c.groups.forEach(g => {
-      const d = g.games.filter(j => j.done); if (!d.length) return;
+      const d = g.games.filter(inTrash); if (!d.length) return;
       body += `<div class="ghead"><span class="name" style="padding-left:8px">${esc(g.name)}</span>
         <button class="btn" data-a="restoreGroup" data-id="${g.id}">Recuperar todos</button></div>`;
-      body += d.map(j => `<div class="row"><span class="tick" style="color:var(--tertiary)">${ic('done')}</span>
+      body += d.map(j => `<div class="row"><span class="tick" style="color:var(--${dr ? 'outline' : 'tertiary'})">${ic(dr ? 'trash' : 'done')}</span>
         <div class="t done-t">${esc(j.title)}</div>${scoreTags(j)}
         <button class="ib" data-a="tick" data-id="${j.id}" aria-label="Recuperar ${esc(j.title)}" style="color:var(--primary)">${ic('restore')}</button>
         <button class="ib" data-a="delGame" data-id="${j.id}" aria-label="Borrar para siempre ${esc(j.title)}" style="color:var(--error)">${ic('trash')}</button></div>`).join('');
     });
   });
   return `<div class="top"><button class="ib" data-a="home" aria-label="Volver">${ic('back')}</button>
-    <div class="title"><h1>Papelera</h1><div class="sub">${plural(n, 'juego completado', 'juegos completados')}</div></div>
+    <div class="title"><h1>Papelera</h1><div class="sub">${dr ? plural(n, 'juego eliminado', 'juegos eliminados') : plural(n, 'juego completado', 'juegos completados')}</div></div>
     ${n ? `<button class="btn" data-a="emptyAll">Vaciar</button>` : ''}</div>
-    <main>${n ? body : `<div class="empty">${ic('trash')}<h2>La papelera está vacía</h2><p>Cuando taches un juego vendrá aquí, ordenado por su categoría y grupo.</p></div>`}</main>`;
+    <main><div class="chips" style="padding:0 12px"><button class="chip ${dr ? '' : 'on'}" data-a="trashTab" data-id="0">Completados (${cnts[0]})</button><button class="chip ${dr ? 'on' : ''}" data-a="trashTab" data-id="1">Eliminados (${cnts[1]})</button></div>
+    ${n ? body : `<div class="empty">${ic('trash')}<h2>No hay juegos ${dr ? 'eliminados' : 'completados'}</h2><p>${dr ? 'Los que quites con el icono de la papelera vendrán aquí. No cuentan como completados ni salen en el historial.' : 'Cuando taches un juego vendrá aquí, ordenado por su categoría y grupo.'}</p></div>`}</main>`;
 }
 
 function renderDups() {
@@ -663,8 +667,8 @@ function gameDialog(c, game, gid) {
   const enc = encodeURIComponent;
   // Si el juego ya tiene su ficha de HowLongToBeat (la guarda el móvil), se abre directamente para puntuarlo
   const links = t => `<a href="${j.link && t === j.title ? esc(j.link) : `https://howlongtobeat.com/?q=${enc(t)}`}" target="_blank" rel="noopener">${ic('timer')}HowLongToBeat</a>
-    <a href="https://www.metacritic.com/search/${enc(t)}/?category=13" target="_blank" rel="noopener">${ic('star')}Metacritic</a>
-    <a href="https://store.steampowered.com/search/?term=${enc(t)}&category1=998" target="_blank" rel="noopener">${ic('thumb')}Steam</a>`;
+    <a href="https://www.metacritic.com/search/${enc(noColon(t))}/?category=13" target="_blank" rel="noopener">${ic('star')}Metacritic</a>
+    <a href="https://store.steampowered.com/search/?term=${enc(noColon(t))}&category1=998" target="_blank" rel="noopener">${ic('thumb')}Steam</a>`;
   const group = findGroup(gid)?.group;
   const sorted = !!c.sort;
   dialog(isNew ? 'Añadir juego' : 'Editar juego', `
@@ -683,7 +687,7 @@ function gameDialog(c, game, gid) {
       href="${j.link ? esc(j.link) : `https://howlongtobeat.com/?q=${encodeURIComponent(j.title)}`}">${ic('open')}Abrir en HowLongToBeat (puntuar)</a>`}
     ${j.cover ? `<div class="cvrow" id="gCover"><div class="cv mini">${coverImg(j)}</div><span>Carátula de HowLongToBeat</span>
       <button class="btn" type="button" id="gCoverDel">Quitar</button></div>` : ''}
-    ${!isNew && self.G2PHost?.available ? `<button class="btn hltbbtn" type="button" id="gAuto">${ic('globe')}Completar los datos que faltan</button>` : ''}
+    ${!isNew && self.G2PHost?.available ? `<button class="btn hltbbtn" type="button" id="gAuto">${ic('globe')}Completar los datos que faltan</button>${j.cover || j.link || j.hours || j.meta != null || j.steam != null ? '<button class="btn" type="button" id="gRedo" style="width:100%">Son de otro juego: borrarlos y buscar de nuevo</button>' : ''}` : ''}
     ${platformField(j.platform || '')}
     <div class="chips" id="gOwned"><button class="chip ${j.owned === 'si' ? 'on' : ''}" type="button" data-o="si">${ic('owned')}Ya lo tengo</button>
       <button class="chip ${j.owned === 'no' ? 'on' : ''}" type="button" data-o="no">${ic('cart')}Por comprar</button></div>
@@ -693,7 +697,7 @@ function gameDialog(c, game, gid) {
     ${c.groups.length > 1 ? `<div class="small" style="margin-top:8px">Grupo</div><div class="chips" id="gGroups">${c.groups.map(g =>
       `<button class="chip ${g.id === gid ? 'on' : ''}" data-g="${g.id}">${esc(g.name)}</button>`).join('')}</div>` : ''}`,
     [...(isNew ? [] : [
-      { label: ic('trash'), cls: 'danger', fn: () => change(`«${j.title}» eliminado`, () => { group.games = group.games.filter(x => x.id !== j.id); }) },
+      { label: ic('trash'), cls: 'danger', fn: () => change(`«${j.title}» a la papelera, en Eliminados`, () => dropGames([j])) },
       ...(sorted ? [] : [
         { label: ic('up'), fn: () => { move(group.games, group.games.indexOf(j), -1); commit(); return false; } },
         { label: ic('down'), fn: () => { move(group.games, group.games.indexOf(j), 1); commit(); return false; } }]),
@@ -731,7 +735,9 @@ function gameDialog(c, game, gid) {
       wirePlatform(d);
       d.querySelectorAll('#gOwned .chip').forEach(ch => ch.onclick = () => { const on = !ch.classList.contains('on');
         d.querySelectorAll('#gOwned .chip').forEach(x => x.classList.remove('on')); ch.classList.toggle('on', on); });
-      const au = d.querySelector('#gAuto');
+      const au = d.querySelector('#gAuto'), re = d.querySelector('#gRedo');
+      if (re) re.onclick = () => { d.querySelector('.btn.fill').click(); if ($('#overlay').className) return;
+        change(`Buscando de nuevo los datos de «${j.title}»`, () => { const x = findGame(j.id).game; Object.assign(x, { hours: '', meta: null, user: null, steam: null, cover: '', link: '', release: '' }); }); AutoFill.enqueue([j.id]); };
       if (au) au.onclick = () => { d.querySelector('.btn.fill').click(); if ($('#overlay').className) return;   // guarda antes lo cambiado
         AutoFill.sitesFor(j).length ? AutoFill.enqueue([j.id]) : toast(`A «${j.title}» no le falta ningún dato`); };
       // Tráiler: el programa de Windows trae los resultados de YouTube y aquí se elige; se abre en el navegador
@@ -829,7 +835,8 @@ const A = {
   openCat(id) { st.screen = 'cat'; st.catId = +id; st.quick = null; render(); scrollTo(0, 0); },
   openSearch() { st.search = ''; $('#app').innerHTML = ''; render(); },
   closeSearch() { st.search = null; $('#app').innerHTML = ''; render(); },
-  openTrash() { st.screen = 'trash'; st.search = null; render(); scrollTo(0, 0); },
+  trashTab(x) { st.dropped = x === '1'; render(); },
+  openTrash() { const all = allGames(); st.dropped = !all.some(o => o.game.done && !o.game.dropped) && all.some(o => o.game.dropped); st.screen = 'trash'; st.search = null; render(); scrollTo(0, 0); },
   hideHint() { ls.set('g2p-hint', 'no'); render(); },
   toggleView() { settings.covers = !settings.covers; saveSettings(); render(); },
   theme() { settings.theme = (settings.theme + 1) % 3; saveSettings(); render(); toast('Tema ' + ['automático', 'claro', 'oscuro'][settings.theme]); },
@@ -903,22 +910,22 @@ const A = {
   },
   newGame() { const c = cat(st.catId); gameDialog(c, null, currentGroup(c)); },
   edit(id) { const f = findGame(+id); if (!f) return; if (st.screen !== 'cat' || f.cat.id !== st.catId) {
-      if (f.game.done) { st.search = null; return A.openTrash(); } f.group.expanded = true; st.search = null; st.screen = 'cat'; st.catId = f.cat.id; st.flash = f.game.id; return commit(); }
+      if (f.game.done) { st.search = null; const dr = f.game.dropped; A.openTrash(); st.dropped = dr; return render(); } f.group.expanded = true; st.search = null; st.screen = 'cat'; st.catId = f.cat.id; st.flash = f.game.id; return commit(); }
     if (selecting()) return toggleSel(+id);
     gameDialog(f.cat, f.game, f.group.id); },
   tick(id) {
     const f = findGame(+id); if (!f) return;
     if (selecting() && st.screen === 'cat') return toggleSel(+id);
-    change(f.game.done ? `«${f.game.title}» recuperado` : `«${f.game.title}» terminado`, () => setDone([f.game], !f.game.done));
+    change(f.game.done ? `«${f.game.title}» recuperado` : `«${f.game.title}» completado`, () => setDone([f.game], !f.game.done));
   },
   delGame(id) { const f = findGame(+id); change(`«${f.game.title}» borrado`, () => { f.group.games = f.group.games.filter(j => j !== f.game); }); },
-  emptyAll() { confirmDlg('¿Vaciar la papelera?', `Se quitarán de tus listas ${plural(trashCount(), 'juego', 'juegos')}. En el historial de terminados seguirán guardados.`, 'Vaciar',
-    () => change('Papelera vaciada', () => data.categories.forEach(c => c.groups.forEach(g => { g.games = g.games.filter(j => !j.done); })))); },
-  emptyCat(id) { const c = cat(+id); confirmDlg(`¿Vaciar la papelera de «${c.name}»?`, 'Se quitarán de tus listas sus juegos completados. En el historial de terminados seguirán guardados.', 'Vaciar',
-    () => change(`Papelera de «${c.name}» vaciada`, () => c.groups.forEach(g => { g.games = g.games.filter(j => !j.done); }))); },
-  restoreGroup(id) { const g = findGroup(+id).group; change('Juegos recuperados', () => setDone(g.games, false)); },
+  emptyAll() { confirmDlg(st.dropped ? '¿Vaciar los eliminados?' : '¿Vaciar los completados?', `Se borrarán de la papelera ${plural(allGames().filter(o => inTrash(o.game)).length, 'juego', 'juegos')}.${st.dropped ? '' : ' En el historial seguirán guardados.'}`, 'Vaciar',
+    () => change('Papelera vaciada', () => data.categories.forEach(c => c.groups.forEach(g => { g.games = g.games.filter(j => !inTrash(j)); })))); },
+  emptyCat(id) { const c = cat(+id); confirmDlg(`¿Vaciar la papelera de «${c.name}»?`, st.dropped ? 'Se borrarán de la papelera sus juegos eliminados.' : 'Se borrarán de la papelera sus juegos completados. En el historial seguirán guardados.', 'Vaciar',
+    () => change(`Papelera de «${c.name}» vaciada`, () => c.groups.forEach(g => { g.games = g.games.filter(j => !inTrash(j)); }))); },
+  restoreGroup(id) { const g = findGroup(+id).group; change('Juegos recuperados', () => setDone(g.games.filter(inTrash), false)); },
   groupMenu(id) {
-    const { cat: c, group: g } = findGroup(+id), i = c.groups.indexOf(g), done = g.games.filter(j => j.done).length;
+    const { cat: c, group: g } = findGroup(+id), i = c.groups.indexOf(g), done = g.games.filter(j => j.done && !j.dropped).length;
     sheet([{ header: g.name }, ...autoMenu([g], true),
       ...(g.games.length ? [{ label: 'Copiar lista del grupo', icon: 'copy', fn: () => copyListDialog(`Copiar «${g.name}»`, [g], false) }] : []),
       { label: 'Cambiar nombre', icon: 'edit', fn: () => ask('Cambiar nombre del grupo', 'Nombre', g.name, 'Guardar', v => { g.name = v; commit(); }) },
@@ -942,8 +949,8 @@ const A = {
             change(p ? `${p} puesta a ${plural(g.games.length, 'juego', 'juegos')}` : 'Plataforma quitada', () => g.games.forEach(j => { j.platform = p; })); } }],
           d => wirePlatform(d, 'gp'));
       } }] : []),
-      ...(done ? [{ label: `Recuperar sus tachados (${done})`, icon: 'restore', fn: () => change('Recuperados de la papelera', () => setDone(g.games, false)) },
-        { label: 'Vaciar su papelera', icon: 'sweep', fn: () => change('Papelera del grupo vaciada', () => { g.games = g.games.filter(j => !j.done); }) }] : []),
+      ...(done ? [{ label: `Recuperar sus tachados (${done})`, icon: 'restore', fn: () => change('Recuperados de la papelera', () => setDone(g.games.filter(j => !j.dropped), false)) }] : []),
+      ...(g.games.some(j => j.done) ? [{ label: 'Vaciar su papelera', icon: 'sweep', fn: () => change('Papelera del grupo vaciada', () => { g.games = g.games.filter(j => !j.done); }) }] : []),
       { label: 'Eliminar grupo', icon: 'trash', danger: true, fn: () => confirmDlg(`¿Eliminar el grupo «${g.name}»?`,
         `Se borrarán sus ${plural(g.games.length, 'juego', 'juegos')}. Podrás deshacerlo justo después.`, 'Eliminar',
         () => change('Grupo eliminado', () => { c.groups = c.groups.filter(x => x !== g); })) }]);
@@ -983,7 +990,7 @@ document.addEventListener('input', e => {
   if (e.target.id === 'quick' && e.target.value.includes('\n')) submitQuick(+e.target.closest('[data-gid]').dataset.gid);
 });
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') { if ($('#overlay').className) closeOverlay(); else if (selecting()) ExtraActions.selClear(); else if (st.search != null) A.closeSearch(); else if (st.screen !== 'home') A.home(); }
+  if (e.key === 'Escape') { if ($('#overlay').className) closeOverlay(); else if (selecting()) ExtraActions.selClear(); else if (histPicking()) ExtraActions.histSelClear(); else if (st.search != null) A.closeSearch(); else if (st.screen !== 'home') A.home(); }
 });
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => settings.theme === 0 && applyTheme());
 // El botón atrás del navegador o del móvil vuelve atrás dentro de la app
